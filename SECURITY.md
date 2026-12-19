@@ -1,18 +1,15 @@
 # Security policy
 
-ScriptCraft opens files that other people write, listens on local sockets and can be driven by
+StoryCraft opens files that other people write, listens on local sockets and can be driven by
 agents. Security reports are welcome and taken seriously.
 
 ## Reporting a vulnerability
 
 Please **do not open a public issue** for a security problem. Use GitHub's private reporting:
-<https://github.com/NoJuanNobody/scriptcraft/security/advisories/new>
-
-If you cannot use GitHub, email <alondono11@gmail.com> with "ScriptCraft security" in the subject.
+<https://github.com/ArnabIsCoding/StoryCraft/security/advisories/new>
 
 Include what you found, how to reproduce it (a sample file or command is ideal) and the version or
-commit. You will get an acknowledgement within 7 days. This is a single-maintainer project, so fix
-times vary, but reports are triaged first and you will be told the outcome.
+commit.
 
 ## Supported versions
 
@@ -47,13 +44,13 @@ Release binaries are built directly from this open-source repository by GitHub A
 ([`.github/workflows/release.yml`](.github/workflows/release.yml)) with `unsafe_code = "forbid"`
 enforced across the workspace. Because unsigned Rust desktop binaries link standard Win32 input
 APIs (via `winit` / `eframe`), some heuristic antivirus engines (e.g. Kaspersky) may occasionally
-flag `scriptcraft.exe` as a false positive.
+flag `storycraft.exe` as a false positive.
 
 To verify a release binary:
 
 1. Check its SHA-256 digest against `SHA256SUMS.txt` on the GitHub Release page (or verify the
-   GitHub build provenance attestation with `gh attestation verify <archive> --repo NoJuanNobody/scriptcraft`).
-2. Or build locally from source with `cargo build --release -p scriptcraft`.
+   GitHub build provenance attestation with `gh attestation verify <archive> --repo ArnabIsCoding/StoryCraft`).
+2. Or build locally from source with `cargo build --release -p storycraft`.
 
 ## Disclosure
 

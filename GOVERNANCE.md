@@ -1,6 +1,6 @@
 # Governance
 
-ScriptCraft is a small project. This document says how it is run, so contributors know what to
+StoryCraft is a small project. This document says how it is run, so contributors know what to
 expect and how to take on more responsibility.
 
 ## Mission
@@ -11,7 +11,7 @@ script pipelines, and stays free of proprietary code and assets.
 
 ## Roles
 
-- **Maintainer (currently Alejandro Londono, [@NoJuanNobody](https://github.com/NoJuanNobody)).**
+- **Maintainer (currently [@ArnabIsCoding](https://github.com/ArnabIsCoding)).**
   Reviews and merges pull requests, sets the roadmap, cuts releases, triages security reports and
   enforces the project rules.
 - **Contributors.** Anyone who opens an issue, improves docs or sends a pull request.
@@ -50,8 +50,7 @@ changes, fixes and security credits.
 Be respectful and assume good intent. Harassment, personal attacks and discrimination are not
 tolerated. The maintainer may edit or remove comments, close discussions and, for repeated or serious
 violations, block accounts. To raise a concern privately, use a GitHub security advisory
-(<https://github.com/NoJuanNobody/scriptcraft/security/advisories/new>) or email
-<alondono11@gmail.com>.
+(<https://github.com/ArnabIsCoding/StoryCraft/security/advisories/new>).
 
 ## Security
 
@@ -60,7 +59,7 @@ See [SECURITY.md](SECURITY.md).
 ## Licensing and trademarks
 
 Code is `MIT OR Apache-2.0`. Contributions are accepted under the same terms. Final Draft is a
-trademark of its owner; ScriptCraft is not affiliated with it (see [NOTICE](NOTICE)).
+trademark of its owner; StoryCraft is not affiliated with it (see [NOTICE](NOTICE)).
 
 ## Changing this document
 

@@ -2,7 +2,7 @@
 
 StoryCraft is a local-first screenwriting studio built around a visual idea canvas. It derives its screenplay editor, pagination, interchange formats and command engine from ScriptCraft v0.5.1. The upstream license and attribution are in [NOTICE](NOTICE) and [ATTRIBUTION.md](ATTRIBUTION.md).
 
-[Download StoryCraft beta builds](https://github.com/ArnabIsCoding/StoryCraft/releases) or [open the browser app](https://arnabiscoding.github.io/StoryCraft/). On desktop, start with the included series example using `storycraft --sample-series`.
+[Download StoryCraft beta builds](https://github.com/ArnabIsCoding/StoryCraft/releases) or [open the browser app](https://www.arnabiscoding.com/StoryCraft/). On desktop, start with the included series example using `storycraft --sample-series`.
 
 ## Run from source
 
