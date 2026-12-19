@@ -328,7 +328,7 @@ fn page_color(app: &ScriptApp, l: &Layout, i: usize, paper: Color32, dark: bool)
     let Some(set) = l.page_rev.get(i).copied().flatten().filter(|_| r.color_pages).and_then(|lvl| r.set(lvl)) else { return paper };
     let [cr, cg, cb] = set.color;
     let c = Color32::from_rgb(cr, cg, cb);
-    if dark { paper.lerp_to_gamma(c, 0.22) } else { c }
+    if dark { paper.lerp_to_gamma(c, 0.3) } else { c }
 }
 
 fn paint_page(ui: &Ui, app: &ScriptApp, l: &Layout, i: usize, pr: Rect, bad: &[(usize, usize, usize)]) {
@@ -343,7 +343,25 @@ fn paint_page(ui: &Ui, app: &ScriptApp, l: &Layout, i: usize, pr: Rect, bad: &[(
     let Some(page) = l.pages.get(i) else { return };
     let (a, b) = app.session.sel.ordered();
     let font = courier(FONT_SIZE * z);
+    if app.combined() && app.writing.tint {
+        crate::workspace::paint_emotions(app, ui, &page.lines, pr, z);
+    }
     for line in &page.lines {
+        if !app.combined()
+            && app.studio.show_colour
+            && !app.studio.focus
+            && let Some(heading) = line.para
+            && app.session.script.paras.get(heading).is_some_and(|p| p.element == Element::SceneHeading)
+            && let Some((colour, mark)) = crate::studio::scene_mark(&app.session.script, heading, app.studio.colour)
+        {
+            ui.painter().text(
+                pr.min + vec2((line.x - 12.0) * z, line.baseline() * z),
+                egui::Align2::RIGHT_BOTTOM,
+                mark,
+                egui::FontId::proportional(10.0 * z),
+                colour,
+            );
+        }
         if line.kind == LineKind::Body
             && let Some((c0, c1)) = selected_cols(line, a, b)
         {
@@ -358,7 +376,13 @@ fn paint_page(ui: &Ui, app: &ScriptApp, l: &Layout, i: usize, pr: Rect, bad: &[(
             LineKind::Header | LineKind::Footer | LineKind::More | LineKind::Contd | LineKind::SceneNumber => t.ink_soft,
             _ => t.ink,
         };
-        for (col, text, st) in line.segments() {
+        for (col, text, mut st) in line.segments() {
+            if app.combined()
+                && app.writing.tint
+                && line.para.and_then(|i| app.session.script.paras.get(i)).is_some_and(|para| para.element == Element::SceneHeading)
+            {
+                st.bold = true;
+            }
             let x = line.x + col as f32 * CHAR_W;
             let pos = pr.min + vec2(x * z, line.y * z + 0.5 * z);
             p.text(pos, Align2::LEFT_TOP, text, courier_styled(FONT_SIZE * z, st), color);
@@ -442,13 +466,15 @@ pub fn show(app: &mut ScriptApp, ui: &mut Ui) {
     let pw = layout.page_width() * z;
     let n = layout.pages.len();
     let heights: Vec<f32> = (0..n).map(|i| layout.page_height(i) * z).collect();
-    let total_h = heights.iter().map(|h| h + GAP).sum::<f32>() + GAP;
+    let padding = if app.studio.typewriter { ui.available_height().max(0.0) * 0.5 } else { 0.0 };
+    let total_h = heights.iter().map(|h| h + GAP).sum::<f32>() + GAP + padding * 2.0;
     let scroll_to_caret = std::mem::take(&mut app.canvas.scroll_to_caret);
+    let center_scene = app.combined() && std::mem::take(&mut app.writing.center_scene);
     egui::ScrollArea::both().id_salt("pages").auto_shrink([false, false]).show(ui, |ui| {
         let avail = ui.available_width().max(pw + 2.0 * GAP);
         let (rect, _) = ui.allocate_exact_size(vec2(avail, total_h), Sense::hover());
         let x0 = rect.left() + ((avail - pw) / 2.0).round();
-        let mut y = rect.top() + GAP;
+        let mut y = rect.top() + GAP + padding;
         let rects: Vec<Rect> = heights
             .iter()
             .map(|h| {
@@ -458,7 +484,7 @@ pub fn show(app: &mut ScriptApp, ui: &mut Ui) {
             })
             .collect();
         let clip = ui.clip_rect();
-        let bad = misspellings(app);
+        let bad = if app.studio.focus { Default::default() } else { misspellings(app) };
         for (i, pr) in rects.iter().enumerate() {
             if pr.intersects(clip) {
                 paint_page(ui, app, &layout, i, *pr, &bad);
@@ -482,10 +508,10 @@ pub fn show(app: &mut ScriptApp, ui: &mut Ui) {
             if app.canvas.blink {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(120));
             }
-            if scroll_to_caret {
+            if scroll_to_caret || center_scene {
                 // A jump off screen (scene, find, page) centres the caret; typing scrolls minimally.
                 let far = !clip.expand(40.0).contains_rect(cr);
-                ui.scroll_to_rect(cr.expand2(vec2(40.0, 60.0)), far.then_some(egui::Align::Center));
+                ui.scroll_to_rect(cr.expand2(vec2(40.0, 60.0)), (center_scene || far || app.studio.typewriter).then_some(egui::Align::Center));
             }
         }
         // Pointer.

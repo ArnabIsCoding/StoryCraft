@@ -31,13 +31,48 @@ pub fn dispatch_shortcut(app: &mut ScriptApp, key: Key, m: Modifiers) -> bool {
     true
 }
 
+pub fn dismiss_dialog(app: &mut ScriptApp, ctx: &egui::Context) {
+    if egui::Popup::is_any_open(ctx) || !ctx.input(|i| i.key_pressed(Key::Escape)) || app.character_form.is_some() {
+        return;
+    }
+    if app.confirm_close {
+        app.confirm_close = false;
+    } else if app.confirm_replace.is_some() {
+        app.confirm_replace = None;
+    } else if app.forms.show {
+        app.forms.show = false;
+    } else if app.board.editor.is_some() {
+        app.board.editor = None;
+    } else if app.note_editor.is_some() {
+        app.note_editor = None;
+    } else if app.about {
+        app.about = false;
+    } else if app.element_dialog {
+        app.element_dialog = false;
+    } else if app.title_dialog {
+        app.title_dialog = false;
+    } else if app.production.page_setup {
+        app.production.page_setup = false;
+    } else if app.production.revisions {
+        app.production.revisions = false;
+    } else if app.production.print.is_some() {
+        app.production.print = None;
+    } else {
+        return;
+    }
+    ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+    if let Some(id) = ctx.memory(|m| m.focused()) {
+        ctx.memory_mut(|m| m.surrender_focus(id));
+    }
+}
+
 /// Shortcuts that work wherever the keyboard focus is (when the page view does not have it).
 pub fn global_shortcuts(app: &mut ScriptApp, ctx: &egui::Context) {
     // A page view with the keyboard handles its own keys.
     if crate::split::page_has_keys(app, ctx) {
         return;
     }
-    let page_focused = (0..2).any(|i| ctx.memory(|m| m.has_focus(crate::canvas::canvas_id_for(i))));
+    let focus = ctx.memory(|m| m.focused());
     let keys: Vec<(Key, Modifiers)> = ctx.input(|i| {
         i.events
             .iter()
@@ -47,14 +82,16 @@ pub fn global_shortcuts(app: &mut ScriptApp, ctx: &egui::Context) {
             })
             .collect()
     });
-    let editing = ctx.memory(|m| m.focused().is_some()) && !page_focused;
+    let editing = focus.is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some());
     for (k, m) in keys {
         let sc = crate::canvas::shortcut(k, m);
         // Leave text-editing shortcuts to the focused text field.
         if editing && matches!(sc.as_str(), "Mod+Z" | "Mod+Shift+Z" | "Mod+A" | "Mod+C" | "Mod+X" | "Mod+V" | "Mod+Y") {
             continue;
         }
-        dispatch_shortcut(app, k, m);
+        if dispatch_shortcut(app, k, m) {
+            ctx.input_mut(|i| i.consume_key(m, k));
+        }
     }
 }
 
@@ -71,10 +108,24 @@ fn item(app: &mut ScriptApp, ui: &mut Ui, label: &str, id: &str, key: &str) {
     }
 }
 
+fn menu_choice(on: bool, dark: bool, label: &str, shortcut: &str) -> egui::Button<'static> {
+    let text = |s: &str| {
+        let text = RichText::new(s);
+        if on && !dark { text.color(egui::Color32::WHITE) } else { text }
+    };
+    egui::Button::selectable(on, text(label)).shortcut_text(text(&pretty_key(shortcut)))
+}
+
 fn check(app: &mut ScriptApp, ui: &mut Ui, label: &str, on: bool, id: &str, params: serde_json::Value) {
     let lang = app.prefs.appearance.language;
-    let mut v = on;
-    if ui.checkbox(&mut v, lang.text(label)).clicked() {
+    let key = UI_COMMANDS.iter().find(|(cmd, ..)| *cmd == id).map_or("", |entry| entry.3);
+    let clicked = if key.is_empty() {
+        let mut checked = on;
+        ui.checkbox(&mut checked, lang.text(label)).clicked()
+    } else {
+        ui.add(menu_choice(on, app.dark, lang.text(label), key)).clicked()
+    };
+    if clicked {
         app.run(id, params);
         ui.close();
     }
@@ -112,10 +163,27 @@ const ELEMENT_KEYS: [&str; 8] = ["Mod+1", "Mod+2", "Mod+3", "Mod+4", "Mod+5", "M
 pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
     let lang = app.prefs.appearance.language;
     let t = app.tokens();
-    egui::Panel::top("menu").frame(egui::Frame::NONE.fill(t.chrome).inner_margin(egui::Margin::symmetric(8, 3))).show(ui, |ui| {
-        egui::MenuBar::new().ui(ui, |ui| {
+    egui::Panel::top("menu").frame(egui::Frame::NONE.fill(t.chrome).inner_margin(egui::Margin::symmetric(14, 8))).show(ui, |ui| {
+        let height = ui.ctx().content_rect().height();
+        let menus = egui::containers::menu::MenuConfig::new().style(move |style: &mut egui::Style| {
+            egui::containers::menu::menu_style(style);
+            if height < 700. {
+                style.spacing.interact_size.y = if height < 550. { 19. } else { 22. };
+                style.spacing.item_spacing.y = 1.;
+            }
+        });
+        egui::MenuBar::new().config(menus).ui(ui, |ui| {
+            if ui.available_width() > 850. {
+                let (r, _) = ui.allocate_exact_size(vec2(24., 24.), egui::Sense::hover());
+                ui.painter().rect_filled(r, 6., t.accent);
+                icons::paint(ui, Icon::Page, r.shrink(2.), if t.dark { t.chrome } else { egui::Color32::WHITE });
+                ui.label(crate::theme::label("StoryCraft", 16.).color(t.text));
+                ui.add_space(6.);
+            }
             ui.menu_button(lang.text("File"), |ui| {
                 item(app, ui, "New Script", "file.new", "Mod+N");
+                item(app, ui, "Series…", "ui.view.series", "");
+                item(app, ui, "Open Sample Series", "file.sampleSeries", "");
                 crate::drafts::new_menu(app, ui);
                 item(app, ui, "Open…", "ui.open", "Mod+O");
                 item(app, ui, "Import from Word, Celtx or PDF…", "ui.import", "");
@@ -136,8 +204,29 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
                 });
                 item(app, ui, "Open Sample Script", "file.sample", "");
                 ui.separator();
-                item(app, ui, "Save", "ui.save", "Mod+S");
+                item(
+                    app,
+                    ui,
+                    if app.host.is_some() {
+                        "Download project"
+                    } else if app.session.path.as_deref().and_then(scriptcraft_engine::io::Format::of)
+                        == Some(scriptcraft_engine::io::Format::StoryCraft)
+                    {
+                        "Save"
+                    } else {
+                        "Save Project"
+                    },
+                    "ui.save",
+                    "Mod+S",
+                );
                 item(app, ui, "Save As…", "ui.saveAs", "Mod+Shift+S");
+                #[cfg(not(target_arch = "wasm32"))]
+                if app.host.is_none() {
+                    check(app, ui, "Auto Save", app.prefs.files.auto_save, "ui.autoSave", json!({}));
+                }
+                if app.forms.any() || app.forms.failed {
+                    item(app, ui, "Local drafts…", "ui.localDrafts", "");
+                }
                 ui.separator();
                 item(app, ui, "Print…", "ui.print", "Mod+P");
                 item(app, ui, "Export PDF…", "ui.exportPdf", "");
@@ -173,11 +262,13 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
             });
             ui.menu_button(lang.text("View"), |ui| {
                 let v = crate::split::active_view(app);
-                check(app, ui, "Page View", v == View::Page, "ui.view.page", json!({}));
-                check(app, ui, "Index Cards", v == View::Cards, "ui.view.cards", json!({}));
+                check(app, ui, "Script", v == View::Page && !app.combined(), "ui.view.page", json!({}));
+                check(app, ui, "Studio", app.combined(), "ui.view.studio", json!({}));
+                check(app, ui, "Series", v == View::Series, "ui.view.series", json!({}));
+                check(app, ui, "Scene cards", v == View::Cards, "ui.view.cards", json!({}));
                 check(app, ui, "Reports", v == View::Reports, "ui.view.reports", json!({}));
                 check(app, ui, "Outline", v == View::Outline, "ui.view.outline", json!({}));
-                check(app, ui, "Beat Board", v == View::BeatBoard, "ui.view.beats", json!({}));
+                check(app, ui, "Ideas", v == View::BeatBoard, "ui.view.beats", json!({}));
                 check(app, ui, "Story Map", app.story_map, "ui.toggleStoryMap", json!({}));
                 ui.menu_button(lang.text("Add Structure Point"), |ui| {
                     for k in scriptcraft_doc::StructureKind::ALL {
@@ -201,11 +292,11 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
                         ui.separator();
                         ui.label(RichText::new("Second pane").strong());
                         for (label, v) in [
-                            ("Page View", View::Page),
-                            ("Index Cards", View::Cards),
+                            ("Script", View::Page),
+                            ("Scene cards", View::Cards),
                             ("Reports", View::Reports),
                             ("Outline", View::Outline),
-                            ("Beat Board", View::BeatBoard),
+                            ("Ideas", View::BeatBoard),
                         ] {
                             if ui.radio(app.split.second == v, label).clicked() {
                                 app.run("ui.splitView", json!({"pane": 1, "view": v.id()}));
@@ -217,7 +308,14 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
                 ui.separator();
                 check(app, ui, "Navigator", app.navigator, "ui.toggleNavigator", json!({}));
                 check(app, ui, "Scene Numbers", app.session.script.settings.show_scene_numbers, "view.toggleSceneNumbers", json!({}));
-                check(app, ui, "Dark Mode", app.dark, "ui.theme.toggle", json!({}));
+                ui.horizontal(|ui| {
+                    for (dark, label, id) in [(true, "Dark mode", "ui.theme.dark"), (false, "Light mode", "ui.theme.light")] {
+                        if ui.radio(app.dark == dark, lang.text(label)).on_hover_text(pretty_key("Mod+Alt+D")).clicked() {
+                            app.run(id, json!({}));
+                            ui.close();
+                        }
+                    }
+                });
                 ui.separator();
                 item(app, ui, "Zoom In", "ui.zoomIn", "Mod+=");
                 item(app, ui, "Zoom Out", "ui.zoomOut", "Mod+-");
@@ -236,7 +334,7 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
             ui.menu_button(lang.text("Format"), |ui| {
                 let cur = app.session.element();
                 for (e, k) in Element::ALL.iter().zip(ELEMENT_KEYS) {
-                    let b = egui::Button::selectable(cur == *e, lang.text(e.name())).shortcut_text(pretty_key(k));
+                    let b = menu_choice(cur == *e, app.dark, lang.text(e.name()), k);
                     if ui.add(b).clicked() {
                         app.run("element.set", json!({"element": e.id()}));
                         ui.close();
@@ -257,6 +355,12 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
             ui.menu_button(lang.text("Document"), |ui| {
                 item(app, ui, "Title Page…", "ui.titlePage", "");
                 item(app, ui, "Page Setup…", "ui.pageSetup", "");
+                ui.menu_button("Watermark", |ui| {
+                    let mut text = app.session.script.settings.watermark.clone();
+                    if ui.add(egui::TextEdit::singleline(&mut text).hint_text("PDF and print watermark")).changed() {
+                        app.run("format.watermark", json!({"text": text}));
+                    }
+                });
                 ui.separator();
                 let tracking = app.session.script.settings.revision.tracking;
                 check(app, ui, "Revision Mode", tracking, "revision.mode", json!({"on": !tracking}));
@@ -272,6 +376,8 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
             });
             ui.menu_button(lang.text("Production"), |ui| production_menu(app, ui));
             ui.menu_button(lang.text("Tools"), |ui| {
+                crate::studio::options(app, ui);
+                crate::drafts::writing_tools(app, ui);
                 item(app, ui, "Next Misspelling", "spell.next", "Mod+;");
                 check(app, ui, "Check Spelling as You Type", app.spelling, "ui.toggleSpelling", json!({}));
                 ui.label(egui::RichText::new(lang.text("Spelling checks English words only; Russian words are skipped.")).small().weak());
@@ -289,9 +395,10 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
                 crate::drafts::tools_menu(app, ui);
             });
             ui.menu_button(lang.text("Help"), |ui| {
-                item(app, ui, "About ScriptCraft", "ui.about", "");
+                item(app, ui, "About StoryCraft", "ui.about", "");
                 item(app, ui, "Open Sample Script", "file.sample", "");
             });
+            crate::series::switcher(app, ui);
         });
     });
 }
@@ -340,6 +447,7 @@ pub fn toolbar(app: &mut ScriptApp, ui: &mut Ui) {
         )
         .show(ui, |ui| {
             ui.horizontal(|ui| {
+                let width = ui.available_width();
                 ui.spacing_mut().item_spacing.x = 2.0;
                 if icons::button(ui, Icon::Navigator, lang.text("Navigator"), app.navigator).clicked() {
                     app.run("ui.toggleNavigator", json!({}));
@@ -351,6 +459,9 @@ pub fn toolbar(app: &mut ScriptApp, ui: &mut Ui) {
                     (Icon::Save, lang.text("Save"), "ui.save"),
                     (Icon::Pdf, lang.text("Export PDF…"), "ui.exportPdf"),
                 ] {
+                    if width < 810. && matches!(id, "file.new" | "ui.exportPdf") {
+                        continue;
+                    }
                     if icons::button(ui, icon, lang.text(tip), false).clicked() {
                         app.run(id, json!({}));
                     }
@@ -369,7 +480,7 @@ pub fn toolbar(app: &mut ScriptApp, ui: &mut Ui) {
                 let cur = app.session.element();
                 ui.add_space(4.0);
                 egui::ComboBox::from_id_salt("element")
-                    .width(150.0)
+                    .width(if width < 810. { 120. } else { 150. })
                     .selected_text(RichText::new(lang.text(cur.name())).strong())
                     .show_ui(ui, |ui| {
                         for (e, k) in Element::ALL.iter().zip(ELEMENT_KEYS) {
@@ -417,14 +528,16 @@ pub fn toolbar(app: &mut ScriptApp, ui: &mut Ui) {
                     }
                 }
                 sep(ui);
-                if icons::button(ui, Icon::Dual, lang.text("Dual dialogue"), false).clicked() {
-                    app.run("dialogue.toggleDual", json!({}));
-                }
-                if icons::button(ui, Icon::Numbers, lang.text("Scene numbers"), app.session.script.settings.show_scene_numbers).clicked() {
-                    app.run("view.toggleSceneNumbers", json!({}));
-                }
-                if icons::button(ui, Icon::Title, lang.text("Title page…"), app.title_dialog).clicked() {
-                    app.run("ui.titlePage", json!({}));
+                if width >= 810. {
+                    if icons::button(ui, Icon::Dual, lang.text("Dual dialogue"), false).clicked() {
+                        app.run("dialogue.toggleDual", json!({}));
+                    }
+                    if icons::button(ui, Icon::Numbers, lang.text("Scene numbers"), app.session.script.settings.show_scene_numbers).clicked() {
+                        app.run("view.toggleSceneNumbers", json!({}));
+                    }
+                    if icons::button(ui, Icon::Title, lang.text("Title page…"), app.title_dialog).clicked() {
+                        app.run("ui.titlePage", json!({}));
+                    }
                 }
                 if icons::button(ui, Icon::Find, lang.text("Find and replace"), app.find.is_some()).clicked() {
                     if app.find.is_some() {
@@ -433,23 +546,25 @@ pub fn toolbar(app: &mut ScriptApp, ui: &mut Ui) {
                         app.run("ui.find", json!({}));
                     }
                 }
-                sep(ui);
-                for (icon, tip, id, v) in [
-                    (Icon::Page, lang.text("Page view"), "ui.view.page", View::Page),
-                    (Icon::Cards, lang.text("Index cards"), "ui.view.cards", View::Cards),
-                    (Icon::Reports, lang.text("Reports"), "ui.view.reports", View::Reports),
-                    (Icon::Outline, lang.text("Outline"), "ui.view.outline", View::Outline),
-                    (Icon::Beats, lang.text("Beat board"), "ui.view.beats", View::BeatBoard),
-                ] {
-                    if icons::button(ui, icon, lang.text(tip), crate::split::active_view(app) == v).clicked() {
-                        app.run(id, json!({}));
+                if width >= 1040. {
+                    sep(ui);
+                    for (icon, tip, id, v) in [
+                        (Icon::Page, lang.text("Script"), "ui.view.page", View::Page),
+                        (Icon::Cards, lang.text("Scene cards"), "ui.view.cards", View::Cards),
+                        (Icon::Reports, lang.text("Reports"), "ui.view.reports", View::Reports),
+                        (Icon::Outline, lang.text("Outline"), "ui.view.outline", View::Outline),
+                        (Icon::Beats, lang.text("Ideas"), "ui.view.beats", View::BeatBoard),
+                    ] {
+                        if icons::button(ui, icon, lang.text(tip), crate::split::active_view(app) == v).clicked() {
+                            app.run(id, json!({}));
+                        }
                     }
-                }
-                if icons::button(ui, Icon::StoryMap, "Story map", app.story_map).clicked() {
-                    app.run("ui.toggleStoryMap", json!({}));
-                }
-                if icons::button(ui, Icon::Split, "Split screen", app.split.on()).clicked() {
-                    app.run("ui.split", json!({}));
+                    if icons::button(ui, Icon::StoryMap, "Story map", app.story_map).clicked() {
+                        app.run("ui.toggleStoryMap", json!({}));
+                    }
+                    if icons::button(ui, Icon::Split, "Split screen", app.split.on()).clicked() {
+                        app.run("ui.split", json!({}));
+                    }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (icon, tip) = if app.dark { (Icon::Sun, lang.text("Light mode")) } else { (Icon::Moon, lang.text("Dark mode")) };
@@ -477,17 +592,31 @@ pub fn find_bar(app: &mut ScriptApp, ui: &mut Ui) {
     egui::Panel::top("find")
         .frame(egui::Frame::NONE.fill(t.panel).inner_margin(egui::Margin::symmetric(12, 6)).stroke(egui::Stroke::new(1.0, t.chrome_line)))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            let compact = ui.available_width() < 1020.;
+            ui.horizontal_wrapped(|ui| {
                 ui.label(lang.text("Find"));
                 let r = ui.add(egui::TextEdit::singleline(&mut f.find).desired_width(200.0).hint_text(lang.text("text")));
-                if f.focus {
+                let opened = f.focus;
+                if opened {
                     r.request_focus();
                     f.focus = false;
                 }
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 ui.label(lang.text("Replace with"));
                 ui.add(egui::TextEdit::singleline(&mut f.replace).desired_width(160.0));
-                ui.checkbox(&mut f.match_case, lang.text("Match case"));
+                let case_changed = ui.checkbox(&mut f.match_case, lang.text("Match case")).changed();
+                if (r.changed() || case_changed || opened) && !f.find.is_empty() {
+                    let start = app.session.sel.ordered().0;
+                    if let Some((anchor, focus)) = scriptcraft_engine::cmd::edit::find_from(&app.session, &f.find, start, f.match_case) {
+                        app.session.sel = scriptcraft_engine::Selection { anchor, focus };
+                        crate::split::follow_caret(app);
+                    } else {
+                        app.set_status(lang.text("No matches").to_owned());
+                    }
+                }
+                if compact {
+                    ui.end_row();
+                }
                 if ui.button(lang.text("Previous")).clicked() {
                     app.run("edit.find", json!({"text": f.find, "matchCase": f.match_case, "backwards": true}));
                 }
@@ -497,10 +626,10 @@ pub fn find_bar(app: &mut ScriptApp, ui: &mut Ui) {
                         r.request_focus();
                     }
                 }
-                if ui.button(lang.text("Replace")).clicked() {
+                if ui.add_enabled(!f.find.is_empty(), egui::Button::new(lang.text("Replace"))).clicked() {
                     app.run("edit.replace", json!({"find": f.find, "replace": f.replace, "matchCase": f.match_case}));
                 }
-                if ui.button(lang.text("Replace All")).clicked()
+                if ui.add_enabled(!f.find.is_empty(), egui::Button::new(lang.text("Replace All"))).clicked()
                     && let Ok(v) = app.execute("edit.replaceAll", json!({"find": f.find, "replace": f.replace, "matchCase": f.match_case}))
                 {
                     app.set_status(lang.format("Replaced {count} occurrence(s)", &[("count", (v["count"]).to_string())]));
@@ -513,7 +642,11 @@ pub fn find_bar(app: &mut ScriptApp, ui: &mut Ui) {
     if !close {
         app.find = Some(f);
     } else {
-        ui.memory_mut(|m| m.request_focus(crate::canvas::canvas_id()));
+        let pane = if app.split.on() && app.split.second == View::Page && (app.split.focus == 1 || app.view != View::Page) { 1 } else { 0 };
+        if crate::split::pane_view(app, pane) == View::Page {
+            app.split.focus = pane;
+            ui.memory_mut(|m| m.request_focus(crate::canvas::canvas_id_for(pane)));
+        }
     }
 }
 
@@ -529,27 +662,82 @@ pub fn status_bar(app: &mut ScriptApp, ui: &mut Ui, status: Option<String>) {
     egui::Panel::bottom("status")
         .frame(egui::Frame::NONE.fill(t.chrome).inner_margin(egui::Margin::symmetric(12, 4)).stroke(egui::Stroke::new(1.0, t.chrome_line)))
         .show(ui, |ui| {
+            ui.spacing_mut().interact_size.y = 17.;
             ui.horizontal(|ui| {
                 let soft = |s: String| RichText::new(s).size(12.0).color(t.text_soft);
-                ui.label(RichText::new(lang.text(app.session.element().name())).size(12.0).strong().color(t.accent));
-                ui.label(soft("·".into()));
-                ui.label(soft(lang.format("Page {page} of {total}", &[("page", (page).to_string()), ("total", (l.script_pages()).to_string())])));
-                ui.label(soft("·".into()));
-                ui.label(soft(lang.format("Scene {scene} of {scenes}", &[("scene", (scene).to_string()), ("scenes", (scenes).to_string())])));
-                ui.label(soft("·".into()));
-                ui.label(soft(lang.format("{count} words", &[("count", (app.session.script.word_count()).to_string())])));
+                let compact = ui.available_width() < 900.;
+                let view = crate::split::active_view(app);
+                if view == View::BeatBoard {
+                    let n = app.session.script.board.beats.iter().filter(|b| crate::beatboard::in_view(app, b.id)).count();
+                    let label = if app.board.graveyard { "Graveyard" } else { "Ideas" };
+                    ui.label(soft(format!("{label}  ·  {n}")));
+                    if !compact && (!app.board.graveyard || n > 0) {
+                        ui.label(soft(
+                            if app.board.graveyard { "Select a card to restore it" } else { "Double-click empty space to add an idea" }.into(),
+                        ));
+                    }
+                } else if view == View::Series
+                    && let Some(summary) = crate::series::footer(app)
+                {
+                    ui.label(soft(summary));
+                } else if app.combined() {
+                    ui.label(soft(format!(
+                        "{scenes} scenes     ·     {} pages     ·     {} words",
+                        l.script_pages(),
+                        app.session.script.word_count()
+                    )));
+                    if !compact && ui.available_width() > 600. {
+                        ui.separator();
+                        ui.label(soft("Select a scene to follow its notes and script".into()));
+                    }
+                } else if view != View::Page {
+                    ui.label(soft(lang.format("Scene {scene} of {scenes}", &[("scene", scene), ("scenes", scenes.to_string())])));
+                } else {
+                    ui.label(RichText::new(lang.text(app.session.element().name())).size(12.0).strong().color(t.accent));
+                    ui.label(soft("·".into()));
+                    ui.label(soft(lang.format("Page {page} of {total}", &[("page", (page).to_string()), ("total", (l.script_pages()).to_string())])));
+                    if !compact {
+                        ui.label(soft("·".into()));
+                        ui.label(soft(lang.format("Scene {scene} of {scenes}", &[("scene", (scene).to_string()), ("scenes", (scenes).to_string())])));
+                        ui.label(soft("·".into()));
+                        ui.label(soft(lang.format("{count} words", &[("count", (app.session.script.word_count()).to_string())])));
+                    }
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let state = if app.session.dirty {
+                    if !compact && let Some(book) = &app.session.script.story.series {
+                        if app.view == View::Series {
+                            ui.label(soft(book.title.clone()));
+                        } else if let Some(episode) = book.episode(&book.active) {
+                            ui.label(soft(episode.status.clone()));
+                        }
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some(retry) = app.auto_save.retry
+                        && ui.small_button(lang.text("Save failed · Retry")).clicked()
+                    {
+                        app.run(retry, json!({}));
+                    }
+                    let state = if app.browser_checkpoint == Some(app.session.revision()) {
+                        lang.text("Browser copy")
+                    } else if app.session.dirty {
                         lang.text("Edited")
                     } else if app.session.path.is_some() {
                         lang.text("Saved")
                     } else {
                         ""
                     };
+                    if app.forms.failed || app.forms.pending() {
+                        let label = if app.forms.failed { "Draft save failed · Retry" } else { "Draft pending" };
+                        if ui.small_button(lang.text(label)).on_hover_text("Resume or discard unfinished edits on this device").clicked() {
+                            app.run("ui.localDrafts", json!({}));
+                        }
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let state = if app.saving() { "Saving…" } else { state };
                     ui.label(soft(lang.text(state).into()));
                     crate::collab_ui::status_badge(app, ui);
                     if let Some(s) = status {
-                        ui.label(RichText::new(lang.status(&s)).size(12.0).color(t.text));
+                        ui.add(egui::Label::new(RichText::new(lang.status(&s)).size(12.0).color(t.text)).truncate()).on_hover_text(lang.status(&s));
                     }
                 });
             });
@@ -561,7 +749,7 @@ pub fn navigator(app: &mut ScriptApp, ui: &mut Ui) {
     let t = app.tokens();
     egui::Panel::left("navigator")
         .resizable(true)
-        .default_size(280.0)
+        .default_size(238.0)
         .min_size(200.0)
         .frame(
             egui::Frame::NONE
@@ -571,12 +759,19 @@ pub fn navigator(app: &mut ScriptApp, ui: &mut Ui) {
         )
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(lang.text("NAVIGATOR")).size(11.0).strong().color(t.text_soft));
+                if app.view == View::Page {
+                    crate::workspace::tabs(app, ui);
+                } else {
+                    ui.heading("Navigator");
+                }
             });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                for (i, name) in ["Scenes", "Characters", "Notes", "Bookmarks"].iter().enumerate() {
-                    if ui.selectable_label(app.nav_tab == i, lang.text(name)).clicked() {
+                for (i, name) in ["Scenes", "Cast", "Notes", "Marks"].iter().enumerate() {
+                    let selected = app.nav_tab == i;
+                    let text = RichText::new(lang.text(name));
+                    let text = if selected && !app.dark { text.color(egui::Color32::WHITE) } else { text };
+                    if ui.selectable_label(selected, text).clicked() {
                         app.nav_tab = i;
                     }
                 }
@@ -586,6 +781,13 @@ pub fn navigator(app: &mut ScriptApp, ui: &mut Ui) {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 if app.nav_tab == 0 {
                     let cur = app.session.script.scene_of(app.session.sel.focus.para);
+                    let last = ui.id().with("navigator scene");
+                    let follow = ui.data_mut(|d| {
+                        let current = (cur, app.view == View::Page);
+                        let previous = d.get_temp::<(Option<usize>, bool)>(last);
+                        d.insert_temp(last, current);
+                        previous != Some(current)
+                    });
                     let scenes = app.session.script.scenes();
                     if scenes.is_empty() {
                         ui.label(RichText::new(lang.text("No scenes yet. Start a paragraph with INT. or EXT.")).color(t.text_soft));
@@ -650,9 +852,14 @@ pub fn navigator(app: &mut ScriptApp, ui: &mut Ui) {
                                 resp
                             })
                             .inner;
+                        if on && follow {
+                            resp.scroll_to_me(None);
+                        }
                         if resp.clicked() {
                             app.run("scene.goto", json!({"index": sc.index}));
-                            crate::split::show_page(app);
+                            if app.view == View::Page || resp.double_clicked() {
+                                crate::split::show_page(app);
+                            }
                         }
                     }
                     if let Some(&n) = first_point.get(&None) {
@@ -664,8 +871,38 @@ pub fn navigator(app: &mut ScriptApp, ui: &mut Ui) {
                 } else if app.nav_tab == 3 {
                     crate::bookmarks::tab(app, ui);
                 } else {
+                    if let Some(sc) =
+                        app.session.script.scene_of(app.session.sel.focus.para).and_then(|i| app.session.script.scenes().get(i).cloned())
+                    {
+                        crate::studio::scene_cast(app, ui, &sc);
+                        ui.separator();
+                    }
+                    ui.heading("Project cast");
+                    if ui.button("+ New character").clicked() {
+                        crate::studio::new_character(app, None);
+                    }
                     let chars = scriptcraft_engine::reports::characters(&app.session.script, &l);
-                    for c in chars {
+                    let mut profiles: Vec<_> = app.session.script.story.characters.iter().map(|(id, c)| (id.clone(), c.name.clone())).collect();
+                    profiles.sort_by_key(|(_, name)| name.to_lowercase());
+                    for (id, name) in &profiles {
+                        let report =
+                            chars.iter().find(|c| scriptcraft_doc::voices::character_key(&c.name) == scriptcraft_doc::voices::character_key(name));
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.link(name).clicked() {
+                                crate::studio::show_character(app, id);
+                            }
+                            if let Some(c) = report {
+                                ui.weak(format!("{} lines", c.speeches));
+                            } else {
+                                ui.weak("No dialogue");
+                            }
+                        });
+                    }
+                    for c in chars.iter().filter(|c| {
+                        !profiles
+                            .iter()
+                            .any(|(_, name)| scriptcraft_doc::voices::character_key(name) == scriptcraft_doc::voices::character_key(&c.name))
+                    }) {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&c.name).strong());
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -794,10 +1031,12 @@ pub fn dialogs(app: &mut ScriptApp, ctx: &egui::Context) {
         let mut reset = false;
         egui::Window::new(lang.text("Element Settings"))
             .open(&mut open)
-            .resizable(false)
             .collapsible(false)
-            .pivot(egui::Align2::CENTER_TOP)
-            .default_pos(ctx.content_rect().center_top() + vec2(0.0, 110.0))
+            .scroll([true, true])
+            .default_size(vec2(765., 460.))
+            .max_size((ctx.content_rect().size() - vec2(48., 80.)).max(vec2(180., 120.)))
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.content_rect().center())
             .show(ctx, |ui| {
                 ui.label(RichText::new(lang.text("Indents in inches from the left edge of the paper; space before in blank lines.")).size(11.5));
                 ui.add_space(6.0);
@@ -876,8 +1115,8 @@ pub fn dialogs(app: &mut ScriptApp, ctx: &egui::Context) {
     }
     if app.about {
         let mut open = true;
-        egui::Window::new(lang.text("About ScriptCraft")).open(&mut open).resizable(false).collapsible(false).show(ctx, |ui| {
-            ui.heading("ScriptCraft");
+        egui::Window::new(lang.text("About StoryCraft")).open(&mut open).resizable(false).collapsible(false).show(ctx, |ui| {
+            ui.heading("StoryCraft");
             ui.label(lang.format("Version {version}", &[("version", (env!("CARGO_PKG_VERSION")).to_string())]));
             ui.label(lang.text("Open-source screenwriting in pure Rust, by the ArtCraft community."));
             ui.label(lang.text("MIT OR Apache-2.0. Typeface: Courier Badi (SIL Open Font License 1.1)."));
@@ -911,7 +1150,7 @@ pub fn dialogs(app: &mut ScriptApp, ctx: &egui::Context) {
                     .unwrap_or(lang.text("an untitled script"))
                     .to_string();
                 ui.label(lang.format(
-                    "ScriptCraft did not close normally. An autosaved copy of {name} ({scenes} scenes) is available.",
+                    "StoryCraft did not close normally. An autosaved copy of {name} ({scenes} scenes) is available.",
                     &[("name", (name).to_string()), ("scenes", (r.script.scenes().len()).to_string())],
                 ));
                 ui.horizontal(|ui| {

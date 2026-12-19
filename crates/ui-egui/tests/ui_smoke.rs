@@ -3,7 +3,7 @@
 
 use egui_kittest::kittest::Queryable;
 use scriptcraft_engine::Session;
-use scriptcraft_ui_egui::{ControlRequest, ScriptApp, UI_COMMANDS};
+use scriptcraft_ui_egui::{ControlRequest, ScriptApp, UI_COMMANDS, View};
 use serde_json::json;
 
 fn harness(app: ScriptApp) -> egui_kittest::Harness<'static, ScriptApp> {
@@ -27,11 +27,50 @@ fn step(h: &mut egui_kittest::Harness<'static, ScriptApp>, n: usize) {
 }
 
 #[test]
+fn alt_then_number_edits_the_current_scene_without_typing() {
+    use egui::{Event, Key, Modifiers};
+    let mut h = harness(ScriptApp::new(Session::sample()));
+    h.state_mut().execute("ui.view.studio", json!({})).unwrap();
+    step(&mut h, 4);
+    let doc = &h.state().session.script;
+    let heading = doc.scenes()[0].para;
+    let id = doc.paras[heading].scene_id.clone();
+    let paras = doc.paras.clone();
+    let digit = |key, modifiers| [true, false].map(|pressed| Event::Key { key, physical_key: None, pressed, modifiers, repeat: false });
+    for (i, key) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6].into_iter().enumerate() {
+        h.key_press(Key::AltLeft);
+        step(&mut h, 2);
+        let [down, up] = digit(key, Modifiers::NONE);
+        h.state_mut().synthetic.extend([down, Event::Text(key.name().into()), up]);
+        step(&mut h, 2);
+        let levels = h.state().session.script.story.scenes[&id].emotions;
+        assert_eq!(levels.iter().position(|&n| n == 100), (i < 5).then_some(i));
+        if i == 5 {
+            assert_eq!(levels, [0; 5]);
+        }
+        assert_eq!(h.state().session.script.paras, paras);
+    }
+    h.state_mut().execute("edit.undo", json!({})).unwrap();
+    assert_eq!(h.state().session.script.story.scenes[&id].emotions[4], 100);
+    h.key_press(Key::AltLeft);
+    step(&mut h, 2);
+    h.key_press(Key::Escape);
+    step(&mut h, 2);
+    let [down, up] = digit(Key::Num2, Modifiers::NONE);
+    h.state_mut().synthetic.extend([down, Event::Text("2".into()), up]);
+    step(&mut h, 2);
+    assert_ne!(h.state().session.script.paras, paras);
+    assert_eq!(h.state().session.script.story.scenes[&id].emotions[4], 100);
+}
+
+#[test]
 fn typing_through_the_window() {
     let (tx, rx) = std::sync::mpsc::channel();
     let mut app = ScriptApp::new(Session::new(Default::default())).with_control(rx);
     app.dialogs = false;
     let mut h = harness(app);
+    assert!(matches!(h.state().view, View::BeatBoard));
+    h.state_mut().execute("ui.view.page", json!({})).unwrap();
     step(&mut h, 4);
     let send = |m: &str, p: serde_json::Value| {
         let (req, reply) = ControlRequest::new(m, p);
@@ -63,6 +102,91 @@ fn typing_through_the_window() {
 }
 
 #[test]
+fn series_to_studio_and_back() {
+    let mut app = ScriptApp::new(Session::sample());
+    app.dialogs = false;
+    app.execute("file.sampleSeries", json!({})).unwrap();
+    let mut h = harness(app);
+    step(&mut h, 4);
+    assert_eq!(h.state().view, View::Series);
+    h.state_mut().execute("ui.season.read", json!({"season":2})).unwrap();
+    step(&mut h, 3);
+    h.state_mut().execute("series.open", json!({"code":"S02E03","scene":"scene-3"})).unwrap();
+    let zoom = h.state().canvas.zoom;
+    h.state_mut().execute("ui.view.studio", json!({})).unwrap();
+    step(&mut h, 4);
+    let view = h.state_mut().execute("ui.studio.tint", json!({"on":false})).unwrap();
+    assert_eq!(view["studio"], true);
+    assert_eq!(view["tint"], false);
+    let para = h.state().session.sel.focus.para;
+    assert_eq!(h.state().session.script.paras[para].scene_id, "scene-3");
+    h.state_mut().execute("scene.goto", json!({"index":8})).unwrap();
+    step(&mut h, 3);
+    assert_eq!(h.state().session.script.scene_of(h.state().session.sel.focus.para), Some(8));
+    h.state_mut().execute("series.open", json!({"code":"S01E06"})).unwrap();
+    step(&mut h, 3);
+    assert_eq!(h.state().session.script.episode_code(), Some("S01E06"));
+    assert_eq!(h.state().canvas.zoom, zoom);
+    h.state_mut().execute("ui.view.series", json!({})).unwrap();
+    step(&mut h, 3);
+    assert_eq!(h.state().view, View::Series);
+}
+
+#[test]
+fn create_character_and_manage_scene_cast_through_the_window() {
+    use egui::accesskit::Role;
+    let mut app = ScriptApp::new(Session::sample());
+    app.dialogs = false;
+    app.canvas.blink = false;
+    app.execute("file.sampleSeries", json!({})).unwrap();
+    app.execute("series.open", json!({"code":"S02E03","scene":"scene-3"})).unwrap();
+    app.execute("ui.view.characters", json!({})).unwrap();
+    let mut h = harness(app);
+    step(&mut h, 4);
+    let initial = h.state().session.script.story.characters.len();
+
+    h.get_by_label("+ New character").click();
+    step(&mut h, 3);
+    h.key_press(egui::Key::Enter);
+    step(&mut h, 2);
+    assert_eq!(h.state().session.script.story.characters.len(), initial);
+    h.get_by_role_and_label(Role::TextInput, "Character name").click();
+    step(&mut h, 2);
+    h.event(egui::Event::Text("Aster Vale".into()));
+    step(&mut h, 2);
+    h.get_by_role_and_label(Role::Button, "Add character").click();
+    step(&mut h, 3);
+    let id = h.state().session.script.story.characters.iter().find(|(_, c)| c.name == "Aster Vale").unwrap().0.clone();
+    assert_eq!(h.state().session.script.story.characters.len(), initial + 1);
+
+    h.get_by_label("+ Add cast").click();
+    step(&mut h, 3);
+    h.get_by_role_and_label(Role::Button, "Aster Vale").click();
+    step(&mut h, 3);
+    assert!(h.state().session.script.story.scenes["scene-3"].silent.contains(&id));
+    let report = h.state_mut().execute("report.scenes", json!({})).unwrap();
+    assert!(report.as_array().unwrap().iter().any(|row| row["scene"] == 4 && row["characters"].as_array().unwrap().contains(&json!("Aster Vale"))));
+
+    h.get_by_role_and_label(Role::Button, "Remove").click();
+    step(&mut h, 3);
+    assert!(!h.state().session.script.story.scenes["scene-3"].silent.contains(&id));
+
+    h.get_by_label("+ Add cast").click();
+    step(&mut h, 3);
+    h.get_by_label("New character…").click();
+    step(&mut h, 3);
+    h.event(egui::Event::Text("Ravi Sen".into()));
+    step(&mut h, 2);
+    h.get_by_role_and_label(Role::Button, "Add character").click();
+    step(&mut h, 3);
+    let created = h.state().session.script.story.characters.iter().find(|(_, c)| c.name == "Ravi Sen").unwrap().0.clone();
+    assert!(h.state().session.script.story.scenes["scene-3"].silent.contains(&created));
+    h.state_mut().execute("edit.undo", json!({})).unwrap();
+    assert!(!h.state().session.script.story.characters.contains_key(&created));
+    assert!(!h.state().session.script.story.scenes["scene-3"].silent.contains(&created));
+}
+
+#[test]
 fn every_ui_command_and_view_runs() {
     let mut app = ScriptApp::new(Session::sample());
     app.dialogs = false;
@@ -87,6 +211,7 @@ fn enter_in_an_empty_paragraph_shows_the_element_list() {
     let mut app = ScriptApp::new(Session::new(Default::default())).with_control(rx);
     app.dialogs = false;
     let mut h = harness(app);
+    h.state_mut().execute("ui.view.page", json!({})).unwrap();
     step(&mut h, 4);
     let send = |m: &str, p: serde_json::Value| {
         let (req, _reply) = ControlRequest::new(m, p);
@@ -122,12 +247,14 @@ fn enter_in_an_empty_paragraph_shows_the_element_list() {
 
 #[test]
 fn autosave_backups_and_recent_files() {
+    use scriptcraft_engine::io::{self, Format};
     use scriptcraft_ui_egui::persist;
     let dir = std::env::temp_dir().join(format!("scriptcraft-ui-state-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("draft.fountain");
-    std::fs::write(&file, scriptcraft_engine::sample::FOUNTAIN).unwrap();
+    let file = dir.join("draft.storycraft");
+    let original = io::encode(&scriptcraft_engine::sample::script(), Format::StoryCraft).unwrap();
+    std::fs::write(&file, &original).unwrap();
     let mut app = ScriptApp::new(Session::new(Default::default())).with_state_dir(dir.clone());
     app.dialogs = false;
     app.prefs.files.autosave_seconds = 1;
@@ -146,11 +273,11 @@ fn autosave_backups_and_recent_files() {
     assert!(persist::read_recovery(&dir).is_none());
     let backups: Vec<_> = std::fs::read_dir(dir.join(persist::BACKUPS)).unwrap().flatten().collect();
     assert_eq!(backups.len(), 1);
-    assert_eq!(std::fs::read_to_string(backups[0].path()).unwrap(), scriptcraft_engine::sample::FOUNTAIN);
+    assert_eq!(std::fs::read(backups[0].path()).unwrap(), original);
     // Settings are written to config.toml when the app exits.
     h.state_mut().on_exit();
     let toml = std::fs::read_to_string(dir.join("config.toml")).unwrap();
-    assert!(toml.contains("[files]") && toml.contains("draft.fountain"), "{toml}");
+    assert!(toml.contains("[files]") && toml.contains("draft.storycraft"), "{toml}");
     // A recovery file left by a crash is offered on the next start.
     persist::write_recovery(&dir, Some(&file), &scriptcraft_engine::sample::script()).unwrap();
     let next = ScriptApp::new(Session::new(Default::default())).with_state_dir(dir.clone());
@@ -238,8 +365,9 @@ impl scriptcraft_ui_egui::FileHost for MockHost {
             inbox.lock().unwrap().push(f);
         }
     }
-    fn save(&self, name: &str, bytes: Vec<u8>) {
+    fn save(&self, name: &str, bytes: Vec<u8>) -> Result<(), String> {
         self.saved.lock().unwrap().push((name.to_string(), bytes));
+        Ok(())
     }
 }
 

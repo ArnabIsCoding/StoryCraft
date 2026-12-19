@@ -6,6 +6,7 @@
 //! and the MCP server all call [`Session::run`].
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod animatic;
 pub mod b64;
 pub mod breakdown;
 pub mod catalog;
@@ -14,8 +15,10 @@ pub mod collab;
 pub mod compare;
 pub mod dictation;
 pub mod io;
+pub mod project;
 pub mod reports;
 pub mod sample;
+mod sample_series;
 mod session;
 pub mod smarttype;
 pub mod speech;

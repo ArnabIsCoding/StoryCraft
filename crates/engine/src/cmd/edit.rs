@@ -64,9 +64,10 @@ fn clip(s: &mut Session) -> Value {
     let paras = fragment(s, a, b);
     let mut frag = Script::from_paras(paras.clone()).unwrap_or_default();
     frag.settings = s.script.settings.clone();
-    // Bookmarks and beat links stay in this script; the clipboard text carries none.
+    // Bookmarks, scene identities and beat links stay in this project.
     for p in &mut frag.paras {
         p.bookmark = None;
+        p.scene_id.clear();
         p.beats.clear();
     }
     let text = scriptcraft_fountain::write(&frag);
@@ -105,12 +106,16 @@ pub fn paste_paras(s: &mut Session, paras: &[Para]) -> CmdResult {
     }
     let el = s.element();
     let tail = s.script.split(at, el)?;
+    let mut scene_ids: std::collections::BTreeSet<_> = s.script.paras.iter().filter(|p| !p.scene_id.is_empty()).map(|p| p.scene_id.clone()).collect();
     for (i, p) in paras.iter().enumerate() {
         let mut p = p.clone();
         // A pasted copy doesn't take a bookmark or beat link the script already has (a cut and
         // paste, which moves them, keeps them).
         if p.bookmark.as_deref().is_some_and(|b| s.script.bookmark_para(b).is_some()) {
             p.bookmark = None;
+        }
+        if !p.scene_id.is_empty() && !scene_ids.insert(p.scene_id.clone()) {
+            p.scene_id.clear();
         }
         p.beats.retain(|id| s.script.beat_para(*id).is_none());
         s.script.paras.insert(tail.para + i, p);

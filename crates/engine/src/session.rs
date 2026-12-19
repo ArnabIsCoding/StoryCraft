@@ -79,6 +79,7 @@ pub struct Session {
     pub collab: crate::collab::Collab,
     /// Who is writing: the author of tracked changes (the app sets it from its preferences).
     pub author: String,
+    pub(crate) storyboard_upload: Option<crate::cmd::story::Upload>,
 }
 
 impl Session {
@@ -105,8 +106,11 @@ impl Session {
             revision: 0,
             collab: Default::default(),
             author: String::new(),
+            storyboard_upload: None,
         };
         let _ = s.script.normalize();
+        s.script.discover_story_entities();
+        s.script.reconcile_story();
         s
     }
 
@@ -117,8 +121,14 @@ impl Session {
 
     /// Replace the whole script (open, new): history is cleared.
     pub fn replace_script(&mut self, script: Script) {
+        if script.story.series.is_some() && self.collab.active() {
+            let _ = self.run("collab.leave", &serde_json::json!({}));
+        }
         self.script = script;
+        self.storyboard_upload = None;
         let _ = self.script.normalize();
+        self.script.discover_story_entities();
+        self.script.reconcile_story();
         self.sel = Selection::default();
         self.history.clear();
         self.redo.clear();
@@ -303,6 +313,10 @@ impl Session {
                     scriptcraft_doc::track::follow(&old, &mut self.script, author.as_deref());
                 }
                 let _ = self.script.normalize();
+                if matches!(id, "document.setFountain" | "document.setFdx") {
+                    self.script.discover_story_entities();
+                }
+                self.script.reconcile_story();
                 self.clamp_selection();
                 if !coalesce {
                     self.history.push(Snapshot { script: old, sel: old_sel, label: spec.label });

@@ -1,4 +1,4 @@
-//! ScriptCraft's egui front end: a Final Draft-style window with a menu bar, a toolbar with the
+//! StoryCraft's egui front end: a Final Draft-style window with a menu bar, a toolbar with the
 //! element picker, a scene navigator, the page view, index cards, reports and a status bar.
 //!
 //! The UI is thin: every action goes through [`ScriptApp::execute`], which runs `ui.*` commands
@@ -6,6 +6,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod annotations;
+#[cfg(not(target_arch = "wasm32"))]
+mod auto_save;
 pub mod beatboard;
 pub mod bookmarks;
 mod canvas;
@@ -14,6 +16,7 @@ mod chrome;
 pub mod collab_ui;
 pub mod control;
 pub mod drafts;
+mod form_drafts;
 pub mod i18n;
 pub mod icons;
 pub mod outline;
@@ -21,10 +24,13 @@ pub mod persist;
 pub mod printing;
 pub mod production;
 mod reports;
+mod series;
 pub mod speech;
 pub mod split;
 pub mod storymap;
+mod studio;
 pub mod theme;
+mod workspace;
 
 use std::sync::mpsc::Receiver;
 
@@ -38,16 +44,32 @@ pub use control::ControlRequest;
 pub trait FileHost {
     /// Ask the user for a script file; deliver `(name, bytes)` to the inbox when chosen.
     fn open(&self, inbox: Inbox);
+    fn open_story_artifact(&self, inbox: Inbox, _extension: &'static str) {
+        self.open(inbox);
+    }
+    fn open_media(&self, _inbox: Inbox) {}
     /// Give the user a file.
-    fn save(&self, name: &str, bytes: Vec<u8>);
+    fn save(&self, name: &str, bytes: Vec<u8>) -> Result<(), String>;
 }
 
 /// Files that arrived asynchronously: `(name, bytes)`.
 pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
 
+pub trait AudioHost {
+    fn play(&mut self, mime: &str, bytes: &[u8], volume: f32, offset_seconds: f64) -> Result<(), String>;
+    fn stop(&mut self);
+    fn recording(&self) -> bool;
+    fn record(&mut self, inbox: Inbox, ctx: egui::Context) -> Result<(), String>;
+}
+
 /// The main view.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum View {
+    Series,
+    Story,
+    Characters,
+    Moodboard,
+    Preview,
     Page,
     Cards,
     Reports,
@@ -60,6 +82,11 @@ pub enum View {
 impl View {
     pub fn id(self) -> &'static str {
         match self {
+            View::Series => "series",
+            View::Story => "story",
+            View::Characters => "characters",
+            View::Moodboard => "moodboard",
+            View::Preview => "preview",
             View::Page => "page",
             View::Cards => "cards",
             View::Reports => "reports",
@@ -69,6 +96,11 @@ impl View {
     }
     pub fn parse(s: &str) -> Option<View> {
         match s.trim() {
+            "series" => Some(View::Series),
+            "story" => Some(View::Story),
+            "characters" => Some(View::Characters),
+            "moodboard" => Some(View::Moodboard),
+            "preview" => Some(View::Preview),
             "page" => Some(View::Page),
             "cards" => Some(View::Cards),
             "reports" => Some(View::Reports),
@@ -81,9 +113,18 @@ impl View {
 
 /// UI-only commands (`ui.*`): id, label, menu location, shortcut.
 pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
+    ("ui.view.series", "Series", "View", ""),
+    ("ui.view.studio", "Studio", "View", ""),
+    ("ui.view.story", "Story", "View", ""),
+    ("ui.view.characters", "Characters", "View", ""),
+    ("ui.view.moodboard", "Moodboard", "View", ""),
+    ("ui.view.preview", "Preview", "View", ""),
+    ("ui.studio.tint", "Tint Screenplay", "View", ""),
+    ("ui.season.read", "Read Season", "Series", ""),
+    ("ui.season.export", "Export Season", "Series", ""),
     ("ui.language", "Language", "View", ""),
-    ("ui.view.page", "Page View", "View", "Mod+Alt+1"),
-    ("ui.view.cards", "Index Cards", "View", "Mod+Alt+2"),
+    ("ui.view.page", "Script", "View", "Mod+Alt+1"),
+    ("ui.view.cards", "Scene cards", "View", "Mod+Alt+2"),
     ("ui.view.reports", "Reports", "View", "Mod+Alt+3"),
     ("ui.view.outline", "Outline", "View", "Mod+Alt+5"),
     ("ui.toggleStoryMap", "Story Map", "View", "Mod+Alt+M"),
@@ -96,12 +137,13 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.zoomReset", "Actual Size", "View", "Mod+0"),
     ("ui.zoomFit", "Fit Page Width", "View", "Mod+9"),
     ("ui.view.speed", "Speed View", "View", "Mod+Alt+4"),
-    ("ui.view.beats", "Beat Board", "View", "Mod+Alt+6"),
+    ("ui.view.beats", "Ideas", "View", "Mod+Alt+6"),
     ("ui.split", "Split Screen", "View", "Mod+Alt+S"),
     ("ui.splitView", "View in Pane", "View", ""),
     ("ui.focusPane", "Focus Pane", "View", ""),
-    ("ui.editBeat", "Edit Beat…", "View", ""),
+    ("ui.editBeat", "Edit idea…", "View", ""),
     ("ui.bookmarks", "Show Bookmarks", "Edit", ""),
+    ("ui.localDrafts", "Local drafts", "File", ""),
     ("ui.find", "Find…", "Edit", "Mod+F"),
     ("ui.toggleSpelling", "Check Spelling as You Type", "Tools", ""),
     ("ui.toggleEnterPicker", "Element List on Enter in an Empty Paragraph", "Format", ""),
@@ -111,6 +153,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.elementSettings", "Element Settings…", "Format", ""),
     ("ui.open", "Open…", "File", "Mod+O"),
     ("ui.import", "Import…", "File", ""),
+    ("ui.autoSave", "Auto Save", "File", ""),
     ("ui.save", "Save", "File", "Mod+S"),
     ("ui.saveAs", "Save As…", "File", "Mod+Shift+S"),
     ("ui.print", "Print…", "File", "Mod+P"),
@@ -118,8 +161,8 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.exportPdf", "Export PDF…", "File", ""),
     ("ui.exportFdx", "Export Final Draft (FDX)…", "File", ""),
     ("ui.exportFountain", "Export Fountain…", "File", ""),
-    ("ui.about", "About ScriptCraft", "Help", ""),
-    ("ui.quit", "Quit ScriptCraft", "File", "Mod+Q"),
+    ("ui.about", "About StoryCraft", "Help", ""),
+    ("ui.quit", "Quit StoryCraft", "File", "Mod+Q"),
     ("ui.openRecent", "Open Recent", "File", ""),
     ("ui.clearRecent", "Clear Recent Files", "File", ""),
     ("ui.notes", "Show Script Notes", "Tools", ""),
@@ -138,6 +181,17 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
 
 /// The application state.
 pub struct ScriptApp {
+    pub audio: Option<Box<dyn AudioHost>>,
+    automation_enabled: bool,
+    board_import_pending: bool,
+    board_import: Option<(String, Value)>,
+    template_pending: bool,
+    optimized_image: Option<studio::ImageImport>,
+    forms: form_drafts::Local,
+    studio: studio::Studio,
+    character_form: Option<studio::CharacterForm>,
+    series: series::State,
+    writing: workspace::Writing,
     pub session: Session,
     pub view: View,
     pub dark: bool,
@@ -162,6 +216,8 @@ pub struct ScriptApp {
     pub custom_category: String,
     pub canvas: canvas::CanvasState,
     pub find: Option<FindBar>,
+    /// Latest revision confirmed by the browser’s local recovery store.
+    pub browser_checkpoint: Option<u64>,
     pub title_dialog: bool,
     pub element_dialog: bool,
     /// Page Setup, Print and Revisions dialogs.
@@ -222,6 +278,8 @@ pub struct ScriptApp {
     pub confirm_replace: Option<(String, Value)>,
     /// When the script was last autosaved (seconds of UI time).
     last_autosave: f64,
+    #[cfg(not(target_arch = "wasm32"))]
+    auto_save: auto_save::AutoSave,
     /// Status-bar message and when it was set (seconds since start).
     status: Option<(String, f64)>,
     control: Option<Receiver<ControlRequest>>,
@@ -245,10 +303,28 @@ pub struct FindBar {
 
 impl ScriptApp {
     pub fn new(session: Session) -> Self {
+        let view = if session.script.story.series.is_some() {
+            View::Series
+        } else if session.script.paras.iter().all(|p| p.text.is_empty()) {
+            View::BeatBoard
+        } else {
+            View::Page
+        };
         ScriptApp {
+            forms: form_drafts::Local::new(&session),
             session,
-            view: View::Page,
-            dark: false,
+            audio: None,
+            automation_enabled: true,
+            board_import_pending: false,
+            board_import: None,
+            template_pending: false,
+            optimized_image: None,
+            view,
+            studio: studio::Studio::default(),
+            character_form: None,
+            series: Default::default(),
+            writing: Default::default(),
+            dark: true,
             navigator: true,
             nav_tab: 0,
             split: split::Split::default(),
@@ -261,6 +337,7 @@ impl ScriptApp {
             custom_category: String::new(),
             canvas: canvas::CanvasState::default(),
             find: None,
+            browser_checkpoint: None,
             title_dialog: false,
             element_dialog: false,
             production: production::Dialogs::default(),
@@ -284,6 +361,8 @@ impl ScriptApp {
             recovery_offer: None,
             recovery_dir: None,
             last_autosave: 0.0,
+            #[cfg(not(target_arch = "wasm32"))]
+            auto_save: Default::default(),
             confirm_replace: None,
             dialog_buttons: Vec::new(),
             host: None,
@@ -302,10 +381,10 @@ impl ScriptApp {
         }
     }
 
-    /// Use ScriptCraft's folders (see [`scriptcraft_control_key::folders`]): open the settings
+    /// Use StoryCraft's folders (see [`scriptcraft_control_key::folders`]): open the settings
     /// store (`config.toml`, importing the old `prefs.json` once), load the user dictionary and
     /// offer an autosaved script left by a run that did not end cleanly. Data left in the legacy
-    /// folder by ScriptCraft 0.2 is still found.
+    /// folder by StoryCraft 0.2 is still found.
     pub fn with_folders(mut self, f: scriptcraft_control_key::Folders) -> Self {
         self.use_folders(f);
         self
@@ -323,6 +402,8 @@ impl ScriptApp {
             self.settings = Some(store);
         }
         if let Some(dir) = f.data.clone() {
+            #[cfg(not(target_arch = "wasm32"))]
+            self.forms.read(&dir);
             let mut words = persist::load_words(&dir);
             if words.is_empty()
                 && let Some(old) = &f.legacy
@@ -347,6 +428,10 @@ impl ScriptApp {
         self.with_folders(scriptcraft_control_key::Folders { config: Some(dir.clone()), data: Some(dir), rule: "override".into(), legacy: None })
     }
 
+    pub fn configured_control_port(&self) -> Option<u16> {
+        self.prefs.automation.enabled.then_some(self.prefs.automation.port).filter(|port| *port > 0)
+    }
+
     /// Show loaded settings.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn apply_prefs(&mut self, p: persist::Prefs) {
@@ -364,7 +449,7 @@ impl ScriptApp {
     /// Copy the window's current choices into `prefs` and hand them to the store, which saves
     /// them half a second later (only when something changed).
     fn sync_prefs(&mut self) {
-        self.prefs.appearance.zoom = (f64::from(self.canvas.zoom) * 100.0).round() / 100.0;
+        self.prefs.appearance.zoom = (f64::from(self.writing.script_zoom.unwrap_or(self.canvas.zoom)) * 100.0).round() / 100.0;
         self.prefs.editing.spelling = self.spelling;
         self.prefs.editing.element_list_on_enter = self.enter_picker;
         #[cfg(not(target_arch = "wasm32"))]
@@ -383,7 +468,7 @@ impl ScriptApp {
         if let Some(store) = self.settings.as_mut()
             && let Err(e) = store.flush()
         {
-            eprintln!("scriptcraft: settings not saved: {e}");
+            eprintln!("storycraft: settings not saved: {e}");
         }
     }
 
@@ -421,6 +506,10 @@ impl ScriptApp {
     /// Write settings (the app calls this on exit). A script with no unsaved changes, or one
     /// the user chose not to save, leaves no recovery file behind.
     pub fn on_exit(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.finish_write();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.flush_forms();
         self.flush_prefs();
         printing::cleanup(self);
         if !self.session.dirty || self.quit_requested {
@@ -446,6 +535,8 @@ impl ScriptApp {
         {
             let _ = persist::write_recovery(&dir, self.session.path.as_deref(), &self.session.script);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.flush_forms();
         self.flush_prefs();
         printing::cleanup(self);
     }
@@ -497,6 +588,10 @@ impl ScriptApp {
         self
     }
 
+    fn combined(&self) -> bool {
+        self.view == View::Page && self.writing.combined && !self.split.on() && !self.studio.focus
+    }
+
     pub fn tokens(&self) -> theme::Tokens {
         theme::Tokens::get(self.dark)
     }
@@ -512,10 +607,28 @@ impl ScriptApp {
 
     /// Run a command: `ui.*` here, everything else in the engine. Errors go to the status bar.
     pub fn execute(&mut self, id: &str, params: Value) -> Result<Value, CmdError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.saving()
+            && (id.starts_with("file.") || matches!(id, "ui.open" | "ui.import" | "ui.save" | "ui.saveAs" | "ui.openRecent" | "template.new"))
+        {
+            self.finish_write();
+        }
         // Replacing a script with unsaved changes asks first (interactive windows only).
         if self.dialogs
             && self.session.dirty
-            && matches!(id, "file.new" | "file.sample" | "file.open" | "file.import" | "ui.open" | "ui.import" | "ui.openRecent" | "template.new")
+            && matches!(
+                id,
+                "file.new"
+                    | "file.sample"
+                    | "file.sampleSeries"
+                    | "file.open"
+                    | "file.load"
+                    | "file.import"
+                    | "ui.open"
+                    | "ui.import"
+                    | "ui.openRecent"
+                    | "template.new"
+            )
             && self.confirm_replace.is_none()
         {
             self.confirm_replace = Some((id.to_string(), params));
@@ -524,6 +637,8 @@ impl ScriptApp {
         if !id.starts_with("ui.") {
             self.before_save(id, &params);
         }
+        let old_episode = self.session.script.episode_code().map(str::to_owned);
+        let old_view = self.view;
         let r = if id.starts_with("ui.zoom") {
             split::with_focused_canvas(self, |app| app.ui_command(id, &params))
         } else if id.starts_with("ui.") {
@@ -533,13 +648,69 @@ impl ScriptApp {
         } else if let Some(r) = printing::command(self, id, &params) {
             r
         } else {
-            if matches!(id, "file.open" | "file.load" | "file.import" | "file.new" | "file.sample" | "file.revert") {
+            if matches!(
+                id,
+                "file.open" | "file.load" | "file.import" | "file.new" | "file.sample" | "file.sampleSeries" | "series.open" | "file.revert"
+            ) {
                 speech::stop(self);
+                if let Some(audio) = self.audio.as_mut() {
+                    audio.stop();
+                }
             }
             self.session.run(id, &params)
         };
         match &r {
             Ok(_) => {
+                if old_view == View::Preview && self.view != View::Preview {
+                    studio::leave_preview(self);
+                }
+                let replaced = matches!(
+                    id,
+                    "file.open" | "file.load" | "file.new" | "file.sample" | "file.sampleSeries" | "file.import" | "file.revert" | "template.new"
+                );
+                let switched = old_episode.as_deref() != self.session.script.episode_code();
+                if (!self.writing.combined || self.view != View::Page || self.split.on() || replaced || switched || id == "series.open")
+                    && let Some(zoom) = self.writing.script_zoom.take()
+                {
+                    self.canvas.zoom = zoom;
+                    self.canvas.scroll_to_caret = true;
+                    self.writing.combined = false;
+                    self.writing.fit_on_open = false;
+                }
+                if replaced || switched || id == "series.open" {
+                    self.studio = Default::default();
+                    self.character_form = None;
+                    self.board = Default::default();
+                    self.board_import = None;
+                    self.writing = Default::default();
+                    self.note_editor = None;
+                    self.bookmark_edit = None;
+                    self.find = None;
+                    self.optimized_image = None;
+                    self.split = Default::default();
+                    self.canvas.picker = None;
+                    self.canvas.scroll_to_caret = true;
+                    if replaced {
+                        self.series = Default::default();
+                    }
+                    self.series.reset_selection(&self.session.script);
+                    self.view = if self.session.script.story.series.is_some() && (replaced || id == "series.create") {
+                        View::Series
+                    } else if id == "series.open" {
+                        View::Page
+                    } else if id == "file.new" || !self.session.script.board.is_empty() {
+                        View::BeatBoard
+                    } else {
+                        View::Page
+                    };
+                }
+                if replaced || switched || matches!(id, "series.open" | "file.saveAs" | "file.save") {
+                    self.forms.switch(&self.session, replaced, matches!(id, "file.saveAs" | "file.save"));
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if replaced || matches!(id, "file.save" | "file.saveAs") {
+                    self.reset_write();
+                }
                 self.after_file(id);
                 if id == "spell.addWord"
                     && let Some(dir) = &self.state_dir
@@ -555,7 +726,13 @@ impl ScriptApp {
                     self.set_status(s);
                 }
             }
-            Err(e) => self.set_status(e.to_string()),
+            Err(e) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                if matches!(id, "file.save" | "file.saveAs") {
+                    self.auto_save.retry = Some(if id == "file.saveAs" { "ui.saveAs" } else { "ui.save" });
+                }
+                self.set_status(e.to_string());
+            }
         }
         r
     }
@@ -567,18 +744,52 @@ impl ScriptApp {
 
     fn ui_command(&mut self, id: &str, p: &Value) -> Result<Value, CmdError> {
         let path = p.get("path").and_then(Value::as_str).map(str::to_string);
+        if matches!(id, "ui.pageSetup" | "ui.elementSettings" | "ui.titlePage" | "ui.revisions" | "ui.print") {
+            self.title_dialog &= id == "ui.titlePage";
+            self.element_dialog &= id == "ui.elementSettings";
+            self.production.page_setup &= id == "ui.pageSetup";
+            self.production.revisions &= id == "ui.revisions";
+            if id != "ui.print" {
+                self.production.print = None;
+            }
+        }
         match id {
             "ui.language" => {
                 self.prefs.appearance.language = serde_json::from_value(p.get("language").cloned().unwrap_or(Value::Null))
                     .map_err(|_| CmdError::Params("unknown or missing language".into()))?;
             }
+            "ui.view.series" => {
+                self.series.reading = false;
+                self.split = Default::default();
+                self.view = View::Series;
+            }
+            "ui.view.story" => split::set_view(self, View::Story),
+            "ui.view.characters" => split::set_view(self, View::Characters),
+            "ui.view.moodboard" => split::set_view(self, View::Moodboard),
+            "ui.view.preview" => split::set_view(self, View::Preview),
+            "ui.view.studio" => {
+                self.split = Default::default();
+                self.view = View::Page;
+                self.writing.script_zoom.get_or_insert(self.canvas.zoom);
+                self.writing.combined = true;
+                self.writing.fit_on_open = true;
+                self.studio.focus = false;
+                self.canvas.scroll_to_caret = true;
+            }
+            "ui.studio.tint" => self.writing.tint = p["on"].as_bool().unwrap_or(!self.writing.tint),
+            "ui.season.read" => series::read(self, p)?,
+            "ui.season.export" => return series::export(self, p),
             "ui.view.page" => {
+                self.writing.combined = false;
                 split::set_view(self, View::Page);
                 self.session.speed = false;
             }
             "ui.view.cards" => split::set_view(self, View::Cards),
             "ui.view.reports" => split::set_view(self, View::Reports),
-            "ui.view.beats" => split::set_view(self, View::BeatBoard),
+            "ui.view.beats" => {
+                split::set_view(self, View::BeatBoard);
+                self.board.archive_view(p["graveyard"].as_bool().unwrap_or(false));
+            }
             "ui.view.outline" => split::set_view(self, View::Outline),
             "ui.toggleStoryMap" => self.story_map = p.get("on").and_then(Value::as_bool).unwrap_or(!self.story_map),
             "ui.split" => {
@@ -674,7 +885,27 @@ impl ScriptApp {
                 split::set_view(self, View::Page);
                 return self.session.run("view.speed", p);
             }
+            "ui.autoSave" => {
+                if cfg!(target_arch = "wasm32") || self.host.is_some() {
+                    return Err(CmdError::Disabled("This browser keeps a local recovery copy. Use Save to download the project.".into()));
+                }
+                self.prefs.files.auto_save = p["on"].as_bool().unwrap_or(!self.prefs.files.auto_save);
+                #[cfg(not(target_arch = "wasm32"))]
+                self.reset_write();
+                self.set_status(if !self.prefs.files.auto_save {
+                    "Auto Save off"
+                } else if self.session.path.as_deref().and_then(scriptcraft_engine::io::Format::of)
+                    == Some(scriptcraft_engine::io::Format::StoryCraft)
+                {
+                    "Auto Save on"
+                } else {
+                    "Auto Save on · Save a StoryCraft project first"
+                });
+                return Ok(json!({"autoSave":self.prefs.files.auto_save}));
+            }
+            "ui.localDrafts" => self.forms.show = true,
             "ui.find" => {
+                split::show_page(self);
                 let mut f = self.find.take().unwrap_or_default();
                 if let Some(t) = p.get("text").and_then(Value::as_str) {
                     f.find = t.to_string();
@@ -725,10 +956,24 @@ impl ScriptApp {
                     h.open(self.inbox.clone());
                 }
             }
-            "ui.save" | "ui.saveAs" if self.host.is_some() && path.is_none() => return self.host_save("fountain"),
+            "ui.save" | "ui.saveAs" if self.host.is_some() && path.is_none() => return self.host_save("storycraft"),
             "ui.exportPdf" if self.host.is_some() && path.is_none() => return self.host_save("pdf"),
             "ui.exportFdx" if self.host.is_some() && path.is_none() => return self.host_save("fdx"),
             "ui.exportFountain" if self.host.is_some() && path.is_none() => return self.host_save("fountain"),
+            "ui.exportAnimatic" if self.host.is_some() && path.is_none() => return self.host_save("animatic"),
+            "ui.exportScenes" if self.host.is_some() && path.is_none() => return self.host_save("scenes"),
+            "ui.exportShots" if self.host.is_some() && path.is_none() => return self.host_save("shots"),
+            "ui.exportAnimatic" | "ui.exportScenes" | "ui.exportShots" => {
+                let (ext, cmd, name) = match id {
+                    "ui.exportAnimatic" => ("otio", "file.exportAnimatic", "Animatic.otio"),
+                    "ui.exportShots" => ("csv", "file.exportShots", "Shot list.csv"),
+                    _ => ("json", "file.exportScenes", "Story.scenes.json"),
+                };
+                let Some(path) = path.or_else(|| self.pick(true, "Export", &[ext], name)) else {
+                    return Ok(json!({}));
+                };
+                return self.session.run(cmd, &json!({"path": path}));
+            }
             "ui.open" => {
                 let Some(path) = path.or_else(|| self.pick(false, "Open Script", &scriptcraft_engine::io::OPEN_EXTENSIONS, "")) else {
                     return Ok(json!({}));
@@ -743,13 +988,16 @@ impl ScriptApp {
                 return self.execute("file.import", json!({"path": path}));
             }
             "ui.save" => {
-                if self.session.path.is_some() && path.is_none() {
+                if self.session.path.as_deref().and_then(scriptcraft_engine::io::Format::of) == Some(scriptcraft_engine::io::Format::StoryCraft)
+                    && path.is_none()
+                {
                     return self.execute("file.save", json!({}));
                 }
                 return self.ui_command("ui.saveAs", p);
             }
             "ui.saveAs" => {
-                let Some(path) = path.or_else(|| self.pick(true, "Save Script", &["fountain", "fdx"], "Untitled.fountain")) else {
+                let stem = scriptcraft_engine::cmd::file::project_stem(&self.session);
+                let Some(path) = path.or_else(|| self.pick(true, "Save Project", &["storycraft"], &format!("{stem}.storycraft"))) else {
                     return Ok(json!({}));
                 };
                 return self.execute("file.saveAs", json!({"path": path}));
@@ -760,14 +1008,14 @@ impl ScriptApp {
                     "ui.exportFdx" => ("fdx", "file.exportFdx"),
                     _ => ("fountain", "file.exportFountain"),
                 };
-                let stem = self.session.path.as_ref().and_then(|p| p.file_stem()).and_then(|s| s.to_str()).unwrap_or("Untitled").to_string();
+                let stem = scriptcraft_engine::cmd::file::export_stem(&self.session);
                 let Some(path) = path.or_else(|| self.pick(true, "Export", &[ext], &format!("{stem}.{ext}"))) else { return Ok(json!({})) };
                 return self.session.run(cmd, &json!({"path": path}));
             }
             other => return Err(CmdError::Unknown(other.to_string())),
         }
         Ok(
-            json!({"view": self.view.id(), "split": self.split.mode.id(), "second": self.split.second.id(), "focusPane": self.split.focus, "dark": self.dark, "zoom": self.canvas.zoom, "navigator": self.navigator, "showTags": self.show_tags, "alternates": self.alt_window, "language": self.prefs.appearance.language}),
+            json!({"view": self.view.id(),"studio": self.combined(),"tint":self.writing.tint, "split": self.split.mode.id(), "second": self.split.second.id(), "focusPane": self.split.focus, "dark": self.dark, "zoom": self.canvas.zoom, "navigator": self.navigator, "showTags": self.show_tags, "alternates": self.alt_window, "language": self.prefs.appearance.language}),
         )
     }
 
@@ -777,11 +1025,12 @@ impl ScriptApp {
         let name = v["name"].as_str().unwrap_or("Untitled").to_string();
         let bytes = scriptcraft_engine::b64::decode(v["data"].as_str().unwrap_or("")).map_err(CmdError::Failed)?;
         if let Some(h) = &self.host {
-            h.save(&name, bytes);
+            h.save(&name, bytes).map_err(CmdError::Failed)?;
         }
-        if format == "fountain" {
+        if format == "storycraft" {
             self.session.dirty = false;
         }
+        self.session.status = format!("Download started · {name}");
         Ok(json!({"name": name}))
     }
 
@@ -808,12 +1057,53 @@ impl ScriptApp {
         let mut files = std::mem::take(&mut *self.inbox.lock().unwrap_or_else(|e| e.into_inner()));
         files.extend(dropped);
         for (name, bytes) in files {
+            if std::mem::take(&mut self.template_pending) {
+                if name.is_empty() {
+                    continue;
+                }
+                if bytes.len() <= 4 << 20 {
+                    self.run("template.fdxt", json!({"data": scriptcraft_engine::b64::encode(&bytes)}));
+                } else {
+                    self.set_status("Template exceeds its size limit");
+                }
+                continue;
+            }
+            if std::mem::take(&mut self.board_import_pending) {
+                if name.is_empty() {
+                    continue;
+                }
+                if let Ok(text) = String::from_utf8(bytes) {
+                    self.preview_board_import(text);
+                } else {
+                    self.set_status("BoardCraft timelines must be UTF-8");
+                }
+                continue;
+            }
+            if let Some(params) = self.studio.asset_target.take() {
+                if name.is_empty() {
+                    continue;
+                }
+                studio::receive_media(self, params, name, bytes);
+                continue;
+            }
             let data = scriptcraft_engine::b64::encode(&bytes);
+            if std::mem::take(&mut self.board.graveyard_pending) {
+                if !name.is_empty() {
+                    beatboard::load_graveyard(self, data);
+                }
+                continue;
+            }
             if std::mem::take(&mut self.drafts.compare_pending) {
                 let _ = drafts::run_compare(self, json!({"name": name, "data": data}));
                 continue;
             }
             let _ = self.execute("file.load", json!({"name": name, "data": data}));
+        }
+    }
+
+    fn preview_board_import(&mut self, text: String) {
+        if let Ok(report) = self.execute("story.importBoard", json!({"text": text})) {
+            self.board_import = Some((text, report));
         }
     }
 
@@ -864,7 +1154,16 @@ impl ScriptApp {
         for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
             fonts.families.entry(family).or_default().push("courier-badi".into());
         }
+        for (name, data) in [("inter", scriptcraft_fonts::UI_REGULAR), ("inter-semibold", scriptcraft_fonts::UI_SEMIBOLD)] {
+            fonts.font_data.insert(name.into(), std::sync::Arc::new(egui::FontData::from_static(data)));
+        }
+        let proportional = fonts.families.entry(egui::FontFamily::Proportional).or_default();
+        proportional.insert(0, "inter".into());
+        let mut semibold = proportional.clone();
+        semibold.insert(0, "inter-semibold".into());
+        fonts.families.insert(egui::FontFamily::Name("inter-semibold".into()), semibold);
         ctx.set_fonts(fonts);
+        ctx.all_styles_mut(theme::style);
         self.fonts_installed = true;
     }
 
@@ -875,6 +1174,8 @@ impl ScriptApp {
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
         ctx.set_visuals(self.tokens().visuals());
         let now = ctx.input(|i| i.time);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.tick_save(ctx, now);
         self.autosave(now);
         #[cfg(not(target_arch = "wasm32"))]
         self.tick_prefs(ctx);
@@ -900,6 +1201,10 @@ impl ScriptApp {
         }
         let reqs: Vec<ControlRequest> = self.control.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
         for req in reqs {
+            if !self.automation_enabled {
+                let _ = req.reply.send(json!({"ok": false, "error": "Automation is paused in the StoryCraft window"}));
+                continue;
+            }
             if req.method == "ui.screenshot" {
                 let path = req.params.get("path").and_then(Value::as_str).map(str::to_string);
                 self.pending_shots.push((path, req.reply.clone()));
@@ -921,7 +1226,7 @@ impl ScriptApp {
             .and_then(|n| n.to_str())
             .unwrap_or(self.prefs.appearance.language.text("Untitled"))
             .to_string();
-        let title = format!("{name}{} — ScriptCraft", if self.session.dirty { " •" } else { "" });
+        let title = format!("{name}{} — StoryCraft", if self.session.dirty { " •" } else { "" });
         if title != self.sent_title {
             // The browser backend has no window title.
             #[cfg(not(target_arch = "wasm32"))]
@@ -947,6 +1252,15 @@ impl ScriptApp {
 
     /// The close button was pressed: `true` to close now, `false` to ask first.
     pub fn close_requested(&mut self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.finish_write();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.flush_forms();
+        if self.forms.failed && self.forms.any() && !self.quit_requested {
+            self.forms.show = true;
+            self.set_status("Local drafts could not be saved. Retry or copy the text before closing.");
+            return false;
+        }
         if self.session.dirty && !self.quit_requested {
             self.confirm_close = true;
             return false;
@@ -962,28 +1276,63 @@ impl ScriptApp {
             ctx.request_repaint();
             return;
         }
+        chrome::dismiss_dialog(self, &ctx);
+        workspace::emotion_keys(self, &ctx);
         chrome::global_shortcuts(self, &ctx);
-        chrome::menu_bar(self, ui);
-        chrome::toolbar(self, ui);
+        if !self.studio.focus {
+            chrome::menu_bar(self, ui);
+            if !self.combined() && self.view == View::Page {
+                chrome::toolbar(self, ui);
+            }
+        }
+        studio::import_dialog(self, ui);
+        if self.view != View::Page && !(self.split.on() && self.split.second == View::Page) {
+            self.find = None;
+        }
         if self.find.is_some() {
             chrome::find_bar(self, ui);
         }
         let status = self.status.as_ref().map(|(s, _)| s.clone());
         chrome::status_bar(self, ui, status);
-        if self.navigator {
+        if !self.studio.focus {
+            workspace::rail(self, ui);
+        } else {
+            workspace::focus_bar(self, ui);
+        }
+        if self.combined() {
+            workspace::panels(self, ui);
+        }
+        if self.navigator
+            && !self.studio.focus
+            && !self.combined()
+            && (self.view == View::Page
+                || (matches!(self.view, View::Story | View::Preview | View::BeatBoard)
+                    && !self.split.on()
+                    && ui.available_width() > 1010.
+                    && (self.view != View::BeatBoard || !self.session.script.board.is_empty())))
+        {
             chrome::navigator(self, ui);
+        }
+        if !self.studio.focus && !self.combined() && !self.split.on() && self.navigator && ui.available_width() > 875. {
+            workspace::inspector(self, ui);
         }
         if self.story_map {
             storymap::panel(self, ui);
         }
         let t = self.tokens();
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.desk)).show(ui, |ui| split::central(self, ui));
+        let desk = if self.combined() && t.dark { egui::Color32::from_rgb(54, 54, 58) } else { t.desk };
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(desk)).show(ui, |ui| split::central(self, ui));
         self.dialog_buttons.clear();
         chrome::dialogs(self, &ctx);
         annotations::dialogs(self, &ctx);
+        studio::character_dialog(self, &ctx);
         beatboard::dialog(self, &ctx);
         collab_ui::window(self, &ctx);
         speech::windows(self, &ctx);
         drafts::dialogs(self, &ctx);
+        form_drafts::window(self, &ctx);
+        workspace::emotion_choices(self, &ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.flush_forms();
     }
 }

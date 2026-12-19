@@ -1,10 +1,10 @@
 [package]
-name = "scriptcraft-cli"
+name = "storycraft-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "ScriptCraft command line: convert, run commands, reports, MCP server"
+description = "StoryCraft command line: convert, run commands, reports, MCP server"
 
 [lints]
 workspace = true
@@ -16,5 +16,5 @@ scriptcraft-mcp = { workspace = true }
 serde_json = { workspace = true }
 
 [build-dependencies]
-# VERSIONINFO and application manifest for scriptcraft-cli.exe; build.rs only uses it on Windows.
+# VERSIONINFO and application manifest for storycraft-cli.exe; build.rs only uses it on Windows.
 winresource = "0.1"

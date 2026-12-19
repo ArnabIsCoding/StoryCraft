@@ -166,7 +166,7 @@ pub fn print_now(app: &mut ScriptApp, p: &Value) -> Result<Value, CmdError> {
     let bytes = scriptcraft_engine::b64::decode(r["data"].as_str().unwrap_or("")).map_err(CmdError::Failed)?;
     let pages = r["pages"].clone();
     if let Some(h) = &app.host {
-        h.save(&name, bytes);
+        h.save(&name, bytes).map_err(scriptcraft_engine::CmdError::Failed)?;
         app.set_status(format!("Downloaded {name}"));
         return Ok(json!({"name": name, "pages": pages, "downloaded": true}));
     }

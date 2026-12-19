@@ -1,6 +1,6 @@
 //! Reports: characters, scenes, locations.
 
-use scriptcraft_doc::{Element, Script, character_name, heading_parts};
+use scriptcraft_doc::{Element, Scene, Script, character_name, heading_parts, voices::character_key};
 use scriptcraft_layout::{Layout, LineKind};
 use serde::Serialize;
 
@@ -97,6 +97,34 @@ pub fn characters(s: &Script, l: &Layout) -> Vec<CharacterReport> {
     out
 }
 
+/// Character cues in the scene, in screenplay order.
+pub fn speaking_cast(s: &Script, scene: &Scene) -> Vec<String> {
+    let mut cast = Vec::new();
+    for p in s.paras.get(scene.para..scene.end).unwrap_or_default() {
+        if p.element == Element::Character {
+            let name = character_name(&p.text);
+            if !name.is_empty() && !cast.contains(&name) {
+                cast.push(name);
+            }
+        }
+    }
+    cast
+}
+
+/// Includes explicitly assigned non-speaking characters as well as dialogue cues.
+pub fn scene_cast(s: &Script, scene: &Scene) -> Vec<String> {
+    let mut cast = speaking_cast(s, scene);
+    if let Some(plan) = s.paras.get(scene.para).and_then(|h| s.story.scenes.get(&h.scene_id)) {
+        for profile in plan.silent.iter().filter_map(|id| s.story.characters.get(id)) {
+            let key = character_key(&profile.name);
+            if !key.is_empty() && !cast.iter().any(|name| character_key(name) == key) {
+                cast.push(profile.name.clone());
+            }
+        }
+    }
+    cast
+}
+
 /// Every scene with its page, length and cast.
 pub fn scenes(s: &Script, l: &Layout) -> Vec<SceneReport> {
     let mut lines = vec![0usize; s.paras.len()];
@@ -115,15 +143,7 @@ pub fn scenes(s: &Script, l: &Layout) -> Vec<SceneReport> {
             let n: usize = lines.get(sc.para..sc.end).map_or(0, |v| v.iter().sum::<usize>() + v.len().saturating_sub(1));
             // A page is 54 lines: an eighth is 6.75 lines.
             let eighths = ((n as f32 / 6.75).ceil() as usize).max(1);
-            let mut cast: Vec<String> = Vec::new();
-            for p in s.paras.get(sc.para..sc.end).unwrap_or(&[]) {
-                if p.element == Element::Character {
-                    let name = character_name(&p.text);
-                    if !name.is_empty() && !cast.contains(&name) {
-                        cast.push(name);
-                    }
-                }
-            }
+            let cast = scene_cast(s, &sc);
             let (_, location, time) = heading_parts(&sc.heading);
             SceneReport {
                 scene: sc.index + 1,

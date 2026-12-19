@@ -140,11 +140,13 @@ pub fn with_focused_canvas<R>(app: &mut ScriptApp, f: impl FnOnce(&mut ScriptApp
 /// Draw one view. The one place views are dispatched: add new views here.
 pub fn show_view(app: &mut ScriptApp, ui: &mut Ui, view: View) {
     match view {
+        View::Series => crate::series::show(app, ui),
         View::Page => crate::canvas::show(app, ui),
         View::Cards => crate::cards::show(app, ui),
         View::Reports => crate::reports::show(app, ui),
         View::Outline => crate::outline::show(app, ui),
         View::BeatBoard => crate::beatboard::show(app, ui),
+        View::Story | View::Characters | View::Moodboard | View::Preview => crate::studio::show(app, ui, view),
     }
 }
 

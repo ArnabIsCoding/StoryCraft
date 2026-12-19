@@ -99,6 +99,10 @@ Draft's own form.
 
 ## Still unknown
 
+Final Draft production interchange is partial. The round-trip tests cover StoryCraft's own
+representation of locked pages, omitted scenes, alternate lines and production tags. The
+corresponding Final Draft representations still need verified fixtures.
+
 These need the four Final Draft 13 files requested in #44, or someone with Final Draft opening a
 file ScriptCraft saved:
 

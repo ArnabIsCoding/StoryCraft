@@ -34,6 +34,61 @@ pub(crate) fn apply_menu(app: &mut ScriptApp, ui: &mut Ui) {
                 ui.close();
             }
         }
+        if ui.button("Import FDXT formatting…").clicked() {
+            if let Some(host) = &app.host {
+                host.open_story_artifact(app.inbox.clone(), "fdxt");
+                app.template_pending = true;
+            } else if let Some(path) = app.pick(false, "Import template formatting", &["fdxt"], "") {
+                use std::io::Read as _;
+                let mut data = Vec::new();
+                match std::fs::File::open(path).and_then(|file| file.take((4 << 20) + 1).read_to_end(&mut data)) {
+                    Ok(n) if n <= 4 << 20 => app.run("template.fdxt", json!({"data": scriptcraft_engine::b64::encode(&data)})),
+                    Ok(_) => app.set_status("Template exceeds its size limit"),
+                    Err(e) => app.set_status(e.to_string()),
+                }
+            }
+            ui.close();
+        }
+    });
+}
+
+pub(crate) fn writing_tools(app: &mut ScriptApp, ui: &mut Ui) {
+    ui.menu_button("Thesaurus", |ui| {
+        let id = ui.id().with("word");
+        let mut word = ui.ctx().data_mut(|d| d.get_temp::<String>(id)).unwrap_or_default();
+        if ui.add(egui::TextEdit::singleline(&mut word).hint_text("English word")).changed() {
+            ui.ctx().data_mut(|d| d.insert_temp(id, word.clone()));
+        }
+        if !word.trim().is_empty()
+            && let Ok(Value::Array(senses)) = app.session.run("spell.synonyms", &json!({"word": word}))
+        {
+            if senses.is_empty() {
+                ui.label("No entries found");
+            }
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for sense in senses {
+                    ui.strong(sense["partOfSpeech"].as_str().unwrap_or_default());
+                    let terms = sense["words"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
+                    ui.label(terms.join(", "));
+                }
+            });
+        }
+    });
+    ui.menu_button("Format Assistant", |ui| {
+        if let Ok(Value::Array(rows)) = app.session.run("format.assistant", &Value::Null) {
+            if rows.is_empty() {
+                ui.label("No formatting issues found");
+            }
+            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                for row in rows {
+                    if ui.link(row["message"].as_str().unwrap_or_default()).clicked() {
+                        app.run("caret.set", json!({"para": row["paragraph"], "off": 0}));
+                        crate::split::show_page(app);
+                        ui.close();
+                    }
+                }
+            });
+        }
     });
 }
 

@@ -4,6 +4,10 @@ use egui::{Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Icon {
+    Series,
+    People,
+    Image,
+    Play,
     New,
     Open,
     Save,
@@ -24,6 +28,8 @@ pub enum Icon {
     Redo,
     Beats,
     Split,
+    Archive,
+    Layers,
 }
 
 /// Draw `icon` in `r` with colour `c`.
@@ -39,6 +45,25 @@ pub fn paint(ui: &Ui, icon: Icon, r: Rect, c: Color32) {
         }
     };
     match icon {
+        Icon::Series | Icon::Play | Icon::Image => {
+            p.rect_stroke(page(0.11, 0.18, 0.89, 0.78), 2., s, StrokeKind::Inside);
+            if icon == Icon::Image {
+                p.circle_stroke(at(0.68, 0.36), 1.8, s);
+                p.line_segment([at(0.15, 0.69), at(0.4, 0.43)], s);
+                p.line_segment([at(0.4, 0.43), at(0.73, 0.74)], s);
+            } else {
+                p.add(egui::Shape::closed_line(vec![at(0.43, 0.35), at(0.63, 0.48), at(0.43, 0.61)], s));
+                if icon == Icon::Series {
+                    lines(0.30, 0.70, &[0.91])
+                }
+            }
+        }
+        Icon::People => {
+            for x in [0.33, 0.7] {
+                p.circle_stroke(at(x, 0.32), r.width() * 0.13, s);
+                p.add(egui::Shape::line(vec![at(x - 0.19, 0.81), at(x - 0.16, 0.62), at(x, 0.56), at(x + 0.16, 0.62), at(x + 0.19, 0.81)], s));
+            }
+        }
         Icon::New => {
             p.rect_stroke(page(0.25, 0.15, 0.75, 0.85), 1.5, s, StrokeKind::Middle);
             p.line_segment([at(0.5, 0.35), at(0.5, 0.65)], s);
@@ -74,6 +99,17 @@ pub fn paint(ui: &Ui, icon: Icon, r: Rect, c: Color32) {
         Icon::Cards => {
             for (x, y) in [(0.14, 0.2), (0.53, 0.2), (0.14, 0.56), (0.53, 0.56)] {
                 p.rect_stroke(Rect::from_min_size(at(x, y), vec2(0.33 * r.width(), 0.26 * r.height())), 1.5, s, StrokeKind::Middle);
+            }
+        }
+        Icon::Archive => {
+            p.rect_stroke(page(0.23, 0.34, 0.77, 0.83), 1.5, s, StrokeKind::Middle);
+            p.rect_stroke(page(0.16, 0.16, 0.84, 0.37), 1.5, s, StrokeKind::Middle);
+            lines(0.42, 0.58, &[0.52]);
+        }
+        Icon::Layers => {
+            p.add(egui::Shape::closed_line(vec![at(0.12, 0.33), at(0.5, 0.14), at(0.88, 0.33), at(0.5, 0.52)], s));
+            for offset in [0.19, 0.38] {
+                p.add(egui::Shape::line(vec![at(0.12, 0.33 + offset), at(0.5, 0.52 + offset), at(0.88, 0.33 + offset)], s));
             }
         }
         Icon::Reports => {

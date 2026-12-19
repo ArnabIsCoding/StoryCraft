@@ -1,10 +1,10 @@
 # Control protocol
 
 The desktop app can be driven over a loopback JSON-lines socket — the same transport the MCP bridge
-(`scriptcraft-cli mcp --connect`) uses.
+(`storycraft-cli mcp --connect`) uses.
 
 ```sh
-scriptcraft --control 7990            # or SCRIPTCRAFT_CONTROL_PORT=7990
+storycraft --control 7990            # or STORYCRAFT_CONTROL_PORT=7990
 ```
 
 ## Keys
@@ -15,12 +15,12 @@ including on SIGTERM, SIGINT or SIGHUP (unsaved changes are kept as a recovery c
 Clients read the first line; a file whose process is no longer running is reported as stale.
 Every request must carry the key as `key`; requests with a missing or wrong key are refused.
 
-`<data>` is ScriptCraft's data folder (Craft-suite folder rules, see README › Settings and data):
-the platform data folder by default (macOS `~/Library/Application Support/scriptcraft`, Linux
-`~/.local/share/scriptcraft`, Windows `%LOCALAPPDATA%\scriptcraft`), or `<config>/data` when
-`--config-dir` or `SCRIPTCRAFT_CONFIG_DIR` redirects the app. Run the MCP bridge with the same
-`SCRIPTCRAFT_CONFIG_DIR` (or pass `SCRIPTCRAFT_CONTROL_KEY`) so it finds the key. With
-`SCRIPTCRAFT_CONFIG_DIR` set but empty (isolated) no key file is written. The server binds 127.0.0.1 only.
+`<data>` is StoryCraft's data folder, following the Craft suite's folder rules. It uses
+the platform data folder by default (macOS `~/Library/Application Support/storycraft`, Linux
+`~/.local/share/storycraft`, Windows `%LOCALAPPDATA%\storycraft`), or `<config>/data` when
+`--config-dir` or `STORYCRAFT_CONFIG_DIR` redirects the app. Run the MCP bridge with the same
+`STORYCRAFT_CONFIG_DIR` so it finds the key. An empty `STORYCRAFT_CONFIG_DIR` isolates the profile
+without writing a key file. The server binds 127.0.0.1 only.
 
 ## Requests
 

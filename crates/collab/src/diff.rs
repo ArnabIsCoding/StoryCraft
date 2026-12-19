@@ -33,11 +33,18 @@ pub struct Patch {
     /// The beat board, when it changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board: Option<Box<BeatBoard>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub story: Option<Box<scriptcraft_doc::story::Story>>,
 }
 
 impl Patch {
     pub fn is_empty(&self) -> bool {
-        self.hunks.is_empty() && self.title.is_none() && self.settings.is_none() && self.structure_tail.is_none() && self.board.is_none()
+        self.hunks.is_empty()
+            && self.title.is_none()
+            && self.settings.is_none()
+            && self.structure_tail.is_none()
+            && self.board.is_none()
+            && self.story.is_none()
     }
 }
 
@@ -130,13 +137,14 @@ pub fn hunks(a: &[Para], b: &[Para]) -> Vec<Hunk> {
 /// The patch turning `a` into `b`.
 pub fn diff(a: &Script, b: &Script) -> Patch {
     // Every Script field must be carried: a new field fails to compile here until it is.
-    let Script { title: _, paras: _, settings: _, structure_tail: _, board: _ } = b;
+    let Script { title: _, paras: _, settings: _, structure_tail: _, board: _, story: _ } = b;
     Patch {
         hunks: hunks(&a.paras, &b.paras),
         title: (a.title != b.title).then(|| Box::new(b.title.clone())),
         settings: (a.settings != b.settings).then(|| Box::new(b.settings.clone())),
         structure_tail: (a.structure_tail != b.structure_tail).then(|| b.structure_tail.clone()),
         board: (a.board != b.board).then(|| Box::new(b.board.clone())),
+        story: (a.story != b.story).then(|| Box::new(b.story.clone())),
     }
 }
 
@@ -175,6 +183,7 @@ pub fn apply(base: &Script, p: &Patch) -> Result<Script, PatchError> {
         settings: p.settings.as_deref().cloned().unwrap_or_else(|| base.settings.clone()),
         structure_tail: p.structure_tail.clone().unwrap_or_else(|| base.structure_tail.clone()),
         board: p.board.as_deref().cloned().unwrap_or_else(|| base.board.clone()),
+        story: p.story.as_deref().cloned().unwrap_or_else(|| base.story.clone()),
     };
     s.normalize().map_err(|_| PatchError::TooLarge)?;
     Ok(s)

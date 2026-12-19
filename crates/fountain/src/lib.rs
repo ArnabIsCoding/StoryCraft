@@ -82,7 +82,7 @@ pub fn parse(src: &str) -> Script {
                 return format!("{rest}{mark}");
             }
             match t.strip_prefix("[[").and_then(|x| x.strip_suffix("]]")) {
-                Some(inner) if !inner.contains("[[") && (inner.trim_start().starts_with("color:") || inner.trim_start().starts_with("tags:")) => {
+                Some(inner) if !inner.contains("[[") && ["color:", "tags:", "scene-id:"].iter().any(|p| inner.trim_start().starts_with(p)) => {
                     format!("\u{1}{}", inner.trim())
                 }
                 _ => l.to_string(),
@@ -139,6 +139,8 @@ pub fn parse(src: &str) -> Script {
                     let mut all = std::mem::take(&mut h.tags);
                     all.extend(t.split(',').map(str::to_string));
                     h.tags = scriptcraft_doc::clean_tags(all.iter().map(String::as_str));
+                } else if let Some(id) = meta.strip_prefix("scene-id:").map(str::trim).filter(|id| scriptcraft_doc::story::valid_id(id)) {
+                    h.scene_id = id.to_owned();
                 }
             }
             continue;
@@ -568,6 +570,9 @@ pub fn write(s: &Script) -> String {
                 if !p.summary.trim().is_empty() {
                     out.push('\n');
                     out.push_str(&format!("= {}\n", p.summary.trim()));
+                }
+                if scriptcraft_doc::story::valid_id(&p.scene_id) {
+                    out.push_str(&format!("\n[[scene-id: {}]]\n", p.scene_id));
                 }
                 if let Some(c) = p.color {
                     out.push_str(&format!("\n[[color: {}]]\n", c.id()));

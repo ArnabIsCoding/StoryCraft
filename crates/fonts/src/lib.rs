@@ -11,6 +11,9 @@ pub const BOLD: &[u8] = include_bytes!("../fonts/CourierBadi-Bold.ttf");
 pub const ITALIC: &[u8] = include_bytes!("../fonts/CourierBadi-Italic.ttf");
 /// Courier Badi Bold Italic.
 pub const BOLD_ITALIC: &[u8] = include_bytes!("../fonts/CourierBadi-BoldItalic.ttf");
+/// Inter, used by the workspace chrome.
+pub const UI_REGULAR: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
+pub const UI_SEMIBOLD: &[u8] = include_bytes!("../fonts/Inter-SemiBold.ttf");
 /// The font's licence text.
 pub const LICENSE: &str = include_str!("../fonts/OFL.txt");
 /// The family name.

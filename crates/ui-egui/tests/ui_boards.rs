@@ -99,6 +99,56 @@ fn split_screen_two_views_one_caret() {
     assert!(h.state_mut().execute("ui.focusPane", json!({"pane": 1})).is_err());
 }
 
+fn shortcut(h: &mut egui_kittest::Harness<'static, ScriptApp>, key: egui::Key, shift: bool) {
+    h.state_mut().synthetic.push(Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers { command: true, ctrl: true, shift, ..Default::default() },
+    });
+    step(h, 2);
+}
+
+#[test]
+fn find_from_ideas_shows_the_match_and_escape_returns_to_the_page() {
+    let mut h = app();
+    h.state_mut().execute("ui.view.beats", json!({})).unwrap();
+    step(&mut h, 3);
+    shortcut(&mut h, egui::Key::F, false);
+    assert_eq!(h.state().view, View::Page);
+    let needle = h.state().session.script.paras.iter().find(|p| !p.text.is_empty()).unwrap().text.clone();
+    h.state_mut().synthetic.push(Event::Text(needle.clone()));
+    step(&mut h, 2);
+    let s = &h.state().session;
+    let (a, b) = s.sel.ordered();
+    assert_eq!(s.script.text_between(a, b), needle);
+    h.key_press(egui::Key::Escape);
+    step(&mut h, 3);
+    assert!(h.state().find.is_none());
+    h.state_mut().execute("ui.elementSettings", json!({})).unwrap();
+    step(&mut h, 2);
+    h.key_press(egui::Key::Escape);
+    step(&mut h, 2);
+    assert!(!h.state().element_dialog);
+}
+
+#[test]
+fn undo_in_a_new_idea_clears_the_field_without_undoing_the_board() {
+    let mut h = app();
+    h.state_mut().execute("beat.add", json!({"title":"First"})).unwrap();
+    h.state_mut().execute("ui.view.beats", json!({})).unwrap();
+    h.state_mut().execute("ui.editBeat", json!({})).unwrap();
+    step(&mut h, 4);
+    h.state_mut().synthetic.push(Event::Text("Second".into()));
+    step(&mut h, 2);
+    assert_ne!(h.state().local_form_bytes().unwrap(), b"[]");
+    shortcut(&mut h, egui::Key::Z, false);
+    assert!(h.state().board.editor.as_ref().unwrap().title.is_empty());
+    assert_eq!(h.state().local_form_bytes().unwrap(), b"[]");
+    assert_eq!(h.state().session.script.board.beats.len(), 1);
+}
+
 #[test]
 fn beat_board_drag_is_one_undo_step() {
     let mut h = app();
@@ -128,6 +178,10 @@ fn beat_board_drag_is_one_undo_step() {
     assert_eq!(h.state().board.selected, Some(a));
     // One undo takes the whole drag back.
     assert!(h.state().session.can_undo() || undo_before);
+    shortcut(&mut h, egui::Key::Z, false);
+    assert_eq!(h.state().session.script.board.get(a).unwrap().x, x0);
+    shortcut(&mut h, egui::Key::Z, true);
+    assert_eq!(h.state().session.script.board.get(a).unwrap().x, b.x);
     h.state_mut().execute("edit.undo", json!({})).unwrap();
     assert_eq!(h.state().session.script.board.get(a).unwrap().x, x0);
     // The Beat window opens and lays out; the board survives a second pane.

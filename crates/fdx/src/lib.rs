@@ -129,6 +129,7 @@ struct Open {
     revs: Vec<scriptcraft_doc::RevMark>,
     /// `Bookmark`.
     bookmark: Option<String>,
+    scene_id: String,
     /// Linked beats (`ScriptCraftBeats`).
     beats: Vec<u32>,
     /// Tracked changes (character offsets until the paragraph is built).
@@ -267,6 +268,7 @@ pub fn parse(src: &str) -> Result<Script, FdxError> {
                             rev: None,
                             revs: Vec::new(),
                             bookmark: attr("Bookmark"),
+                            scene_id: attr("StoryCraftSceneId").filter(|id| scriptcraft_doc::story::valid_id(id)).unwrap_or_default(),
                             beats: attr("ScriptCraftBeats").map(|v| beat_read.links(&v)).unwrap_or_default(),
                             changes: Vec::new(),
                             caps: false,
@@ -689,6 +691,7 @@ fn finish(o: Open, open: &mut [Open], paras: &mut Vec<Para>, title_read: &mut ti
             p.bookmark = o.bookmark;
             p.beats = o.beats;
             if element == Element::SceneHeading {
+                p.scene_id = o.scene_id;
                 p.scene_number = o.number.filter(|n| !n.trim().is_empty());
                 p.summary = o.summary;
                 p.color = o.color;
@@ -753,6 +756,9 @@ fn para_xml_with(out: &mut String, indent: &str, p: &Para, beat_links: Option<St
     }
     if let Some(n) = p.scene_number.as_deref().filter(|n| !n.trim().is_empty()) {
         out.push_str(&format!(" Number=\"{}\"", esc(n.trim())));
+    }
+    if p.element == Element::SceneHeading && scriptcraft_doc::story::valid_id(&p.scene_id) {
+        out.push_str(&format!(" StoryCraftSceneId=\"{}\"", esc(&p.scene_id)));
     }
     if p.omitted {
         out.push_str(" ScriptCraftOmitted=\"Yes\"");

@@ -3,4 +3,24 @@
 *.pdf
 !docs/**/*.pdf
 .DS_Store
-/apps/scriptcraft-web/dist
+/apps/storycraft-web/dist
+
+# Local release packages and Pages staging
+/storycraft-windows-*
+/storycraft-linux-*
+/storycraft-macos-*
+/storycraft-web.zip
+/deb-pkg/
+/_site/
+/dist/
+
+# Per-machine settings and credentials
+/.vs/
+/.idea/
+/Thumbs.db
+.env
+.env.*
+!.env.example
+control-key.local-*
+*.pfx
+*.p12

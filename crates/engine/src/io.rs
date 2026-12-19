@@ -12,6 +12,7 @@ pub const MAX_FILE: u64 = 128 << 20;
 /// A file format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
+    StoryCraft,
     Fountain,
     Fdx,
     Pdf,
@@ -24,6 +25,7 @@ impl Format {
     pub fn of(path: &Path) -> Option<Format> {
         let ext = path.extension()?.to_str()?.to_ascii_lowercase();
         Some(match ext.as_str() {
+            "storycraft" => Format::StoryCraft,
             "fountain" | "spmd" | "txt" => Format::Fountain,
             "fdx" => Format::Fdx,
             "pdf" => Format::Pdf,
@@ -34,6 +36,7 @@ impl Format {
     }
     pub fn name(self) -> &'static str {
         match self {
+            Format::StoryCraft => "StoryCraft project",
             Format::Fountain => "Fountain",
             Format::Fdx => "Final Draft (FDX)",
             Format::Pdf => "PDF",
@@ -44,6 +47,7 @@ impl Format {
     /// The usual file extension.
     pub fn ext(self) -> &'static str {
         match self {
+            Format::StoryCraft => "storycraft",
             Format::Fountain => "fountain",
             Format::Fdx => "fdx",
             Format::Pdf => "pdf",
@@ -60,13 +64,13 @@ impl Format {
             Format::Pdf => Some(scriptcraft_import::Kind::Pdf),
             Format::Docx => Some(scriptcraft_import::Kind::Docx),
             Format::Celtx => Some(scriptcraft_import::Kind::Celtx),
-            Format::Fountain | Format::Fdx => None,
+            Format::StoryCraft | Format::Fountain | Format::Fdx => None,
         }
     }
 }
 
 /// Extensions that open (natively or by import).
-pub const OPEN_EXTENSIONS: [&str; 7] = ["fountain", "fdx", "spmd", "txt", "docx", "celtx", "pdf"];
+pub const OPEN_EXTENSIONS: [&str; 8] = ["storycraft", "fountain", "fdx", "spmd", "txt", "docx", "celtx", "pdf"];
 /// Extensions that are imported.
 pub const IMPORT_EXTENSIONS: [&str; 3] = scriptcraft_import::Kind::EXTENSIONS;
 
@@ -87,6 +91,7 @@ pub fn parse(bytes: &[u8], format: Format) -> Result<Script, String> {
 /// Parse file contents, with notes on how an imported file was read.
 pub fn parse_noted(bytes: &[u8], format: Format) -> Result<(Script, Vec<String>), String> {
     match format {
+        Format::StoryCraft => crate::project::decode(bytes).map(|s| (s, Vec::new())),
         Format::Fountain => Ok((scriptcraft_fountain::parse(&decode(bytes)), Vec::new())),
         Format::Fdx => scriptcraft_fdx::parse(&decode(bytes)).map(|s| (s, Vec::new())).map_err(|e| e.to_string()),
         Format::Pdf | Format::Docx | Format::Celtx => {
@@ -99,6 +104,7 @@ pub fn parse_noted(bytes: &[u8], format: Format) -> Result<(Script, Vec<String>)
 /// Encode a script in a format.
 pub fn encode(script: &Script, format: Format) -> Result<Vec<u8>, String> {
     match format {
+        Format::StoryCraft => crate::project::encode(script),
         Format::Fountain => Ok(scriptcraft_fountain::write(script).into_bytes()),
         Format::Fdx => Ok(scriptcraft_fdx::write(script).into_bytes()),
         Format::Pdf => scriptcraft_pdf::export(script).map_err(|e| e.to_string()),
@@ -137,10 +143,20 @@ pub fn write(script: &Script, path: &Path) -> Result<Format, String> {
 
 /// Write any file through a temporary file, so a failed write never leaves half of it behind.
 pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let tmp = path.with_extension(format!("{}.tmp", path.extension().and_then(|e| e.to_str()).unwrap_or("x")));
-    std::fs::write(&tmp, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("cannot write {}: {e}", path.display())
-    })
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::io::Write;
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let error = |e| format!("cannot write {}: {e}", path.display());
+        let mut file = tempfile::NamedTempFile::new_in(parent).map_err(error)?;
+        file.write_all(bytes).map_err(error)?;
+        file.as_file().sync_all().map_err(error)?;
+        file.persist(path).map_err(|e| error(e.error))?;
+        Ok(())
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (path, bytes);
+        Err("Use the browser file picker and downloads".into())
+    }
 }

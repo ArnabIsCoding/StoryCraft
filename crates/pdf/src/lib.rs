@@ -97,6 +97,14 @@ pub fn export_pages(script: &Script, l: &Layout, which: &[usize]) -> Result<Vec<
                 surface.set_fill(Some(Fill::default()));
             }
         }
+        let watermark = scriptcraft_doc::sanitize(&script.settings.watermark).trim().chars().take(80).collect::<String>();
+        if !watermark.is_empty() {
+            let size = (l.page_width() * 1.3 / watermark.chars().count() as f32).clamp(12.0, 46.0);
+            let x = (l.page_width() - watermark.chars().count() as f32 * size * 0.6) / 2.0;
+            surface.set_fill(Some(Fill { paint: krilla::color::rgb::Color::new(207, 207, 207).into(), ..Fill::default() }));
+            surface.draw_text(Point::from_xy(x, l.paper.height_pt() / 2.0), face(Style::PLAIN), size, &watermark, false, TextDirection::Auto);
+            surface.set_fill(Some(Fill::default()));
+        }
         for line in &page.lines {
             for (col, text, st) in line.segments() {
                 let x = line.x + col as f32 * CHAR_W;

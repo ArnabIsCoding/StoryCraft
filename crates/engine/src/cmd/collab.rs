@@ -46,6 +46,9 @@ fn join(s: &mut Session, v: &Value) -> CmdResult {
 #[cfg(not(target_arch = "wasm32"))]
 fn host(s: &mut Session, v: &Value) -> CmdResult {
     use scriptcraft_collab::net::{Server, new_key};
+    if s.script.story.series.is_some() {
+        return Err(CmdError::Disabled("Live collaboration currently supports individual screenplays".into()));
+    }
     let port = match v.get("port") {
         None | Some(Value::Null) => 0,
         Some(_) => {
@@ -88,6 +91,9 @@ fn join(s: &mut Session, v: &Value) -> CmdResult {
         }
         match link.wait(left) {
             Some(Some(ToPeer::Welcome { id, version, script })) => {
+                if script.story.series.is_some() {
+                    return Err(CmdError::Disabled("Live collaboration currently supports individual screenplays".into()));
+                }
                 let client = scriptcraft_collab::Client::new(id, version, (*script).clone());
                 s.replace_script(client.shadow().clone());
                 s.path = None;

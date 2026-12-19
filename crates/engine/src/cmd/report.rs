@@ -110,7 +110,11 @@ fn layout(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn fountain(s: &mut Session, _: &Value) -> CmdResult {
-    Ok(json!({"text": scriptcraft_fountain::write(&s.script)}))
+    let mut script = s.script.clone();
+    for paragraph in &mut script.paras {
+        paragraph.scene_id.clear();
+    }
+    Ok(json!({"text": scriptcraft_fountain::write(&script)}))
 }
 
 fn fdx(s: &mut Session, _: &Value) -> CmdResult {
@@ -119,14 +123,22 @@ fn fdx(s: &mut Session, _: &Value) -> CmdResult {
 
 fn set_fountain(s: &mut Session, v: &Value) -> CmdResult {
     let text = p::req_str(v, "text")?;
-    s.script = scriptcraft_fountain::parse(text);
+    let mut next = scriptcraft_fountain::parse(text);
+    if s.script.story.series.is_some() {
+        s.script.story.transfer_bible(&mut next.story);
+    }
+    s.script = next;
     s.sel = crate::Selection::default();
     Ok(json!({"paragraphs": s.script.paras.len()}))
 }
 
 fn set_fdx(s: &mut Session, v: &Value) -> CmdResult {
     let xml = p::req_str(v, "xml")?;
-    s.script = scriptcraft_fdx::parse(xml).map_err(|e| CmdError::Failed(e.to_string()))?;
+    let mut next = scriptcraft_fdx::parse(xml).map_err(|e| CmdError::Failed(e.to_string()))?;
+    if s.script.story.series.is_some() {
+        s.script.story.transfer_bible(&mut next.story);
+    }
+    s.script = next;
     s.sel = crate::Selection::default();
     Ok(json!({"paragraphs": s.script.paras.len()}))
 }

@@ -23,7 +23,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.95.0
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
@@ -37,9 +37,9 @@ jobs:
         run: cargo xtask web
       - name: Assemble site
         run: |
-          mkdir -p _site/app
-          cp -R docs/. _site/
-          cp -R apps/scriptcraft-web/dist/. _site/app/
+          mkdir -p _site
+          cp -R apps/storycraft-web/dist/. _site/
+          cp ATTRIBUTION.md crates/spell/words/LICENSE-WordNet.txt _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

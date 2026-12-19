@@ -155,11 +155,7 @@ impl Run<'_> {
             let n = |i: usize| st.get(i).and_then(Obj::num).unwrap_or(0.0);
             let six = || -> M { [n(0), n(1), n(2), n(3), n(4), n(5)] };
             match op.as_slice() {
-                b"q" => {
-                    if stack.len() < 64 {
-                        stack.push(gs.clone());
-                    }
-                }
+                b"q" if stack.len() < 64 => stack.push(gs.clone()),
                 b"Q" => {
                     if let Some(g) = stack.pop() {
                         gs = g;
@@ -233,11 +229,7 @@ impl Run<'_> {
                 b"re" if st.len() >= 4 => {
                     rects.push((n(0), n(1), n(2), n(3)));
                 }
-                b"m" if st.len() >= 2 => {
-                    if paths.len() < 4096 {
-                        paths.push(vec![(n(0), n(1))]);
-                    }
-                }
+                b"m" if st.len() >= 2 && paths.len() < 4096 => paths.push(vec![(n(0), n(1))]),
                 b"l" if st.len() >= 2 => {
                     if let Some(p) = paths.last_mut()
                         && p.len() < 64

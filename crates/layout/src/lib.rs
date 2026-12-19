@@ -830,6 +830,11 @@ pub enum Mode {
 
 /// Lay out a script in a mode.
 pub fn layout_with(script: &Script, mode: Mode) -> Layout {
+    layout_with_breaks(script, mode, &std::collections::BTreeSet::new())
+}
+
+/// Additional page boundaries in a compiled season, without altering any episode.
+pub fn layout_with_breaks(script: &Script, mode: Mode, breaks: &std::collections::BTreeSet<usize>) -> Layout {
     let us = units(script);
     let speed = mode == Mode::Speed;
     // Speed view: effectively unlimited rows, so nothing ever breaks.
@@ -846,7 +851,10 @@ pub fn layout_with(script: &Script, mode: Mode) -> Layout {
                 b.new_page();
             }
             segments.push((b.pages.len(), labels));
-        } else if !speed && !b.cur.is_empty() && script.settings.elements.get(u.first_el()).new_page {
+        } else if !speed
+            && !b.cur.is_empty()
+            && (script.settings.elements.get(u.first_el()).new_page || u.first_para().is_some_and(|i| breaks.contains(&i)))
+        {
             // Elements set to start a new page (multi-camera scenes, act breaks).
             b.new_page();
         }

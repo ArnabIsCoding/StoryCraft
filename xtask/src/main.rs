@@ -6,8 +6,9 @@
 //! - `layers`: crates only depend on lower layers; nothing below the UI depends on egui
 //! - `stats`: lines of Rust per crate
 //! - `wasm`: check the browser build compiles (`wasm32-unknown-unknown`)
-//! - `web`: build the browser app into `apps/scriptcraft-web/dist/` (needs `wasm-bindgen-cli`)
+//! - `web`: build the browser app into `apps/storycraft-web/dist/` (needs `wasm-bindgen-cli`)
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -99,7 +100,7 @@ fn assets() -> Result<(), String> {
     let mut files = Vec::new();
     walk(&r, &mut files);
     let exts = ["ttf", "otf", "woff", "woff2", "png", "jpg", "jpeg", "gif", "svg", "ico", "icns", "fountain", "fdx"];
-    let word_lists = ["words/en.txt", "words/common.txt"];
+    let word_lists = ["words/en.txt", "words/common.txt", "words/synonyms-en.tsv"];
     let mut missing = Vec::new();
     for f in files {
         let ext = f.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
@@ -197,18 +198,18 @@ fn wasm_target_installed() -> bool {
 }
 
 fn wasm() -> Result<(), String> {
-    cargo(&["clippy", "--target", "wasm32-unknown-unknown", "-p", "scriptcraft-web", "--", "-D", "warnings"])
+    cargo(&["clippy", "--target", "wasm32-unknown-unknown", "-p", "storycraft-web", "--", "-D", "warnings"])
 }
 
 fn web() -> Result<(), String> {
-    cargo(&["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "scriptcraft-web"])?;
+    cargo(&["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "storycraft-web"])?;
     let r = root();
     let target = std::env::var("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|_| r.join("target"));
-    let wasm = target.join("wasm32-unknown-unknown/release/scriptcraft-web.wasm");
-    let dist = r.join("apps/scriptcraft-web/dist");
+    let wasm = target.join("wasm32-unknown-unknown/release/storycraft-web.wasm");
+    let dist = r.join("apps/storycraft-web/dist");
     std::fs::create_dir_all(&dist).map_err(|e| e.to_string())?;
     let ok = Command::new("wasm-bindgen")
-        .args(["--target", "web", "--no-typescript", "--out-name", "scriptcraft_web", "--out-dir"])
+        .args(["--target", "web", "--no-typescript", "--out-name", "storycraft_web", "--out-dir"])
         .arg(&dist)
         .arg(&wasm)
         .status()
@@ -217,7 +218,29 @@ fn web() -> Result<(), String> {
     if !ok {
         return Err("wasm-bindgen failed".into());
     }
-    std::fs::copy(r.join("apps/scriptcraft-web/index.html"), dist.join("index.html")).map_err(|e| e.to_string())?;
+    let app = r.join("apps/storycraft-web");
+    std::fs::copy(app.join("index.html"), dist.join("index.html")).map_err(|e| e.to_string())?;
+    web_worker(&app, &dist).map_err(|e| format!("offline cache: {e}"))?;
     eprintln!("web: wrote {} (serve it with any static server, e.g. `python3 -m http.server -d {}`)", dist.display(), dist.display());
     Ok(())
+}
+
+fn web_worker(app: &Path, dist: &Path) -> std::io::Result<()> {
+    let worker = std::fs::read_to_string(app.join("service-worker.js"))?;
+    let mut files = ["index.html", "storycraft_web.js", "storycraft_web_bg.wasm"].map(|name| dist.join(name)).to_vec();
+    walk(&dist.join("snippets"), &mut files);
+    files.sort();
+    let mut hash = DefaultHasher::new();
+    worker.hash(&mut hash);
+    let mut urls = Vec::new();
+    for file in files {
+        let relative = file.strip_prefix(dist).map_err(std::io::Error::other)?;
+        let url = relative.to_string_lossy().replace('\\', "/");
+        url.hash(&mut hash);
+        std::fs::read(file)?.hash(&mut hash);
+        urls.push(format!("{url:?}"));
+    }
+    let version = hash.finish();
+    let prefix = format!("const version = '{version:x}';\nconst shell = [{}];\n", urls.join(", "));
+    std::fs::write(dist.join("service-worker.js"), prefix + &worker)
 }

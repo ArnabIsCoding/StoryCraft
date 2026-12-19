@@ -13,3 +13,5 @@ scriptcraft-doc = { workspace = true }
 scriptcraft-engine = { workspace = true }
 scriptcraft-control-key = { workspace = true }
 serde_json = { workspace = true }
+craft-mcp = { workspace = true }
+craft-mcp-server = { workspace = true }

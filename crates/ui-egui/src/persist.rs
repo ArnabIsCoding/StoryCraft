@@ -32,9 +32,9 @@ pub const MAX_RECENT: usize = 10;
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
     /// Follow the system.
-    #[default]
     System,
     Light,
+    #[default]
     Dark,
 }
 
@@ -46,6 +46,22 @@ pub struct Prefs {
     pub editing: Editing,
     pub files: Files,
     pub speech: Speech,
+    pub automation: Automation,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Automation {
+    pub enabled: bool,
+    pub port: u16,
+    pub read_root: String,
+    pub write_root: String,
+}
+
+impl Default for Automation {
+    fn default() -> Self {
+        Self { enabled: false, port: 7990, read_root: String::new(), write_root: String::new() }
+    }
 }
 
 /// `[appearance]`
@@ -60,7 +76,7 @@ pub struct Appearance {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Appearance { theme: Theme::System, language: Default::default(), zoom: 1.0 }
+        Appearance { theme: Theme::Dark, language: Default::default(), zoom: 1.0 }
     }
 }
 
@@ -88,7 +104,9 @@ impl Default for Editing {
 pub struct Files {
     /// Most recent first.
     pub recent: Vec<String>,
-    /// Seconds between autosaves of a script with unsaved changes (0 = off).
+    /// Write named StoryCraft projects after an idle pause. Independent of crash recovery.
+    pub auto_save: bool,
+    /// Seconds between recovery copies of unsaved changes (0 = off).
     pub autosave_seconds: u32,
     /// Backups kept per file (0 = none).
     pub backups_kept: u32,
@@ -96,7 +114,7 @@ pub struct Files {
 
 impl Default for Files {
     fn default() -> Self {
-        Files { recent: Vec::new(), autosave_seconds: 60, backups_kept: 5 }
+        Files { recent: Vec::new(), auto_save: false, autosave_seconds: 60, backups_kept: 5 }
     }
 }
 
@@ -178,7 +196,7 @@ pub fn parse_legacy_prefs(bytes: &[u8]) -> Result<Prefs, String> {
     let theme = match old.dark {
         Some(true) => Theme::Dark,
         Some(false) => Theme::Light,
-        None => Theme::System,
+        None => Theme::Dark,
     };
     Ok(Prefs {
         appearance: Appearance { theme, zoom: old.zoom.unwrap_or(d.appearance.zoom), ..Default::default() },
@@ -189,10 +207,12 @@ pub fn parse_legacy_prefs(bytes: &[u8]) -> Result<Prefs, String> {
         },
         files: Files {
             recent: old.recent,
+            auto_save: false,
             autosave_seconds: old.autosave_secs.unwrap_or(d.files.autosave_seconds),
             backups_kept: old.backups.unwrap_or(d.files.backups_kept),
         },
         speech: d.speech,
+        automation: d.automation,
     }
     .sanitized())
 }
@@ -247,15 +267,15 @@ fn now_secs() -> u64 {
 pub fn write_recovery(dir: &Path, path: Option<&Path>, script: &Script) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let r = Recovery { path: path.map(|p| p.display().to_string()), saved_at: now_secs(), script: script.clone() };
-    let tmp = dir.join(format!("{RECOVERY}.tmp"));
-    std::fs::write(&tmp, serde_json::to_vec(&r).map_err(std::io::Error::other)?)?;
-    std::fs::rename(tmp, dir.join(RECOVERY))
+    let bytes = serde_json::to_vec(&r).map_err(std::io::Error::other)?;
+    scriptcraft_engine::io::write_bytes(&dir.join(RECOVERY), &bytes).map_err(std::io::Error::other)
 }
 
 /// The autosaved script, if any (normalised; a corrupt file counts as none).
 pub fn read_recovery(dir: &Path) -> Option<Recovery> {
     let t = std::fs::read(dir.join(RECOVERY)).ok()?;
     let mut r: Recovery = serde_json::from_slice(&t).ok()?;
+    scriptcraft_engine::project::validate_series(&mut r.script).ok()?;
     r.script.normalize().ok()?;
     Some(r)
 }

@@ -1,12 +1,13 @@
-//! ScriptCraft's MCP server (Model Context Protocol, JSON-RPC 2.0 over stdio), structured after
+//! StoryCraft's MCP server (Model Context Protocol, JSON-RPC 2.0 over stdio), structured after
 //! WordCraft's (MIT OR Apache-2.0; see NOTICE).
 //!
 //! Two backends: [`Headless`] runs an in-process editing session; [`Remote`] talks to a running
-//! ScriptCraft window through its control channel (`scriptcraft --control PORT`), so agents can
+//! StoryCraft window through its control channel (`storycraft --control PORT`), so agents can
 //! also take screenshots of the real UI.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod server;
+pub mod storycraft;
 pub mod tools;
 
 use std::io::{BufRead, BufReader, Write};
@@ -26,7 +27,7 @@ pub trait Backend {
 }
 
 /// Methods that need the desktop app.
-pub const NEEDS_APP: &str = "needs the desktop app: start `scriptcraft --control 7990` and run `scriptcraft-cli mcp --connect 127.0.0.1:7990`";
+pub const NEEDS_APP: &str = "needs the desktop app: start `storycraft --control 7990` and run `storycraft-cli mcp --connect 127.0.0.1:7990`";
 
 /// An in-process session.
 pub struct Headless {
@@ -57,7 +58,7 @@ impl Backend for Headless {
     }
 }
 
-/// A running ScriptCraft app, reached through its loopback control port.
+/// A running StoryCraft app, reached through its loopback control port.
 pub struct Remote {
     addr: String,
     key: String,
@@ -97,7 +98,7 @@ impl Backend for Remote {
         }
     }
     fn describe(&self) -> String {
-        format!("connected to the ScriptCraft app at {}", self.addr)
+        format!("connected to the StoryCraft app at {}", self.addr)
     }
 }
 

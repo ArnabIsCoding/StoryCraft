@@ -27,13 +27,14 @@ pub fn merge3(base: &Script, ours: &Script, theirs: &Script) -> Script {
         None => theirs,
     };
     // Every Script field must be merged: a new field fails to compile here until it is.
-    let Script { title: _, paras: _, settings: _, structure_tail: _, board: _ } = ours;
+    let Script { title: _, paras: _, settings: _, structure_tail: _, board: _, story: _ } = ours;
     let mut out = Script {
         title: merge_value(&base.title, &ours.title, &theirs.title),
         paras: Vec::new(),
         settings: merge_value(&base.settings, &ours.settings, &theirs.settings),
         structure_tail: merge_value(&base.structure_tail, &ours.structure_tail, &theirs.structure_tail),
         board: merge_board(&base.board, &ours.board, &theirs.board),
+        story: merge_value(&base.story, &ours.story, &theirs.story),
     };
     out.paras = merge_paras(&base.paras, &ours.paras, &theirs.paras, &out);
     let _ = out.normalize();

@@ -7,6 +7,20 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use std::collections::HashSet;
+
+/// A limited English lookup based on WordNet 3.0 synsets for the bundled common-word list.
+pub fn synonyms(word: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    use std::sync::OnceLock;
+    static DATA: OnceLock<Vec<(&str, &str)>> = OnceLock::new();
+    let data = DATA.get_or_init(|| include_str!("../words/synonyms-en.tsv").lines().filter_map(|line| line.split_once('\t')).collect());
+    let word = word.trim().to_ascii_lowercase();
+    data.binary_search_by_key(&word.as_str(), |(key, _)| *key)
+        .ok()
+        .and_then(|i| data.get(i))
+        .into_iter()
+        .flat_map(|(_, senses)| senses.split('\t'))
+        .filter_map(|row| row.split_once(':'))
+}
 use std::sync::OnceLock;
 
 const WORDS: &str = include_str!("../words/en.txt");

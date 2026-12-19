@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ScriptCraft</title>
+  <title>StoryCraft</title>
   <style>
     html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #dcdee3; }
     @media (prefers-color-scheme: dark) { html, body { background: #14161a; } }
@@ -12,11 +12,17 @@
   </style>
 </head>
 <body>
-  <div id="loading">Loading ScriptCraft…</div>
-  <canvas id="scriptcraft"></canvas>
+  <div id="loading">Loading StoryCraft…</div>
+  <canvas id="storycraft"></canvas>
   <script type="module">
-    import init from "./scriptcraft_web.js";
-    init().then(() => document.getElementById("loading").remove());
+    import init from "./storycraft_web.js";
+    init().then(() => {
+      document.getElementById("loading").remove();
+      navigator.serviceWorker?.register("./service-worker.js").catch(console.warn);
+    }).catch(error => {
+      console.error(error);
+      document.getElementById("loading").textContent = "StoryCraft could not load. Reconnect and reload.";
+    });
   </script>
 </body>
 </html>

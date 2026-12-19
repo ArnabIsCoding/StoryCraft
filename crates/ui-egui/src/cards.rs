@@ -90,7 +90,7 @@ pub fn show(app: &mut ScriptApp, ui: &mut Ui) {
                         Align2::LEFT_TOP,
                         elide(&sc.heading, 30),
                         FontId::new(13.0, egui::FontFamily::Name("courier-bold".into())),
-                        t.ink,
+                        t.text,
                     );
                     // Tags as chips.
                     let mut x = r.left() + 12.0;

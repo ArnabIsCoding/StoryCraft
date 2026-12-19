@@ -1,18 +1,18 @@
-//! Where ScriptCraft keeps things on disk, with the Craft suite's folder rules from
+//! Where StoryCraft keeps things on disk, with the Craft suite's folder rules from
 //! [`craft-settings`](https://github.com/storytold/craft-libs/tree/main/crates/settings)
 //! (storytold/craft-libs#22). One rule set for the app (which writes) and the MCP bridge (which
 //! reads the control key).
 //!
 //! - **Config folder** (`config.toml`): the first match of a `--config-dir` override,
-//!   `SCRIPTCRAFT_CONFIG_DIR` (set but empty = isolated: nothing is read or written), a
+//!   `STORYCRAFT_CONFIG_DIR` (set but empty = isolated: nothing is read or written), a
 //!   `portable` marker next to the executable (folder `config/` beside it), then the platform
-//!   folder (`~/Library/Application Support/scriptcraft`, `%APPDATA%\scriptcraft`,
-//!   `~/.config/scriptcraft`).
+//!   folder (`~/Library/Application Support/storycraft`, `%APPDATA%\storycraft`,
+//!   `~/.config/storycraft`).
 //! - **Data folder** (autosave recovery, backups, user dictionary, control key): not settings,
 //!   so a settings reset never loses them. The platform data folder by default; `data/` inside
 //!   the config folder when that was chosen by an override, the variable or portable mode, so
 //!   everything moves together. None when isolated.
-//! - **Legacy folder**: where ScriptCraft 0.2 kept everything (`prefs.json`, …), read once for
+//! - **Legacy folder**: where StoryCraft 0.2 kept everything (`prefs.json`, …), read once for
 //!   the import and never modified.
 //!
 //! The key file pattern is adapted from WordCraft (MIT OR Apache-2.0; see NOTICE).
@@ -21,9 +21,9 @@
 use std::path::{Path, PathBuf};
 
 /// The Craft-suite application id (lowercase on every platform, craft-libs#12).
-pub const APP_ID: &str = "scriptcraft";
+pub const APP_ID: &str = "storycraft";
 
-/// The folders ScriptCraft uses.
+/// The folders StoryCraft uses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folders {
     /// Where `config.toml` lives; `None` when isolated or in memory.
@@ -70,19 +70,19 @@ pub fn folders(_config_dir: Option<PathBuf>) -> Folders {
     Folders { config: None, data: None, rule: "browser: settings are not stored".into(), legacy: None }
 }
 
-/// Where ScriptCraft 0.2 kept its settings: macOS `~/Library/Application Support/ScriptCraft`,
-/// Windows `%APPDATA%\ScriptCraft`, otherwise `$XDG_CONFIG_HOME/scriptcraft` or
-/// `~/.config/scriptcraft`.
+/// Where StoryCraft 0.2 kept its settings: macOS `~/Library/Application Support/StoryCraft`,
+/// Windows `%APPDATA%\StoryCraft`, otherwise `$XDG_CONFIG_HOME/storycraft` or
+/// `~/.config/storycraft`.
 pub fn legacy_settings_dir() -> Option<PathBuf> {
     if cfg!(target_os = "macos") {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/ScriptCraft"))
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/StoryCraft"))
     } else if cfg!(windows) {
-        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("ScriptCraft"))
+        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("StoryCraft"))
     } else {
         std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-            .map(|c| c.join("scriptcraft"))
+            .map(|c| c.join("storycraft"))
     }
 }
 
@@ -126,7 +126,7 @@ pub fn process_alive(pid: u32) -> bool {
 }
 
 /// The key for `port`: `SCRIPTCRAFT_CONTROL_KEY` when set, else the app's key file in the data
-/// folder (the same rules the app used, so set `SCRIPTCRAFT_CONFIG_DIR` the same way for both).
+/// folder (the same rules the app used, so set `STORYCRAFT_CONFIG_DIR` the same way for both).
 /// A key file left by an app that is no longer running is reported as stale.
 pub fn find_key(port: u16) -> Result<String, String> {
     if let Some(k) = std::env::var("SCRIPTCRAFT_CONTROL_KEY").ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
@@ -177,7 +177,7 @@ mod tests {
 
     fn probe(var: Option<&'static str>, exe: Option<PathBuf>) -> craft_settings::Probe {
         craft_settings::Probe {
-            env: Box::new(move |name| (name == "SCRIPTCRAFT_CONFIG_DIR").then_some(var).flatten().map(Into::into)),
+            env: Box::new(move |name| (name == "STORYCRAFT_CONFIG_DIR").then_some(var).flatten().map(Into::into)),
             exe_dir: exe,
             platform_config_dir: Some(PathBuf::from("/home/u/.config")),
         }
@@ -186,19 +186,19 @@ mod tests {
     #[test]
     fn folder_rules() {
         use craft_settings::Location;
-        let data = Some(PathBuf::from("/home/u/.local/share/scriptcraft"));
+        let data = Some(PathBuf::from("/home/u/.local/share/storycraft"));
         // Platform default: config and data in their platform folders, lowercase id.
         let f = folders_with(&Location::Auto, &probe(None, None), data.clone(), None);
-        assert_eq!(f.config, Some(PathBuf::from("/home/u/.config").join("scriptcraft")));
+        assert_eq!(f.config, Some(PathBuf::from("/home/u/.config").join("storycraft")));
         assert_eq!(f.data, data);
-        let old = Some(PathBuf::from("/home/u/.config/ScriptCraft-old"));
+        let old = Some(PathBuf::from("/home/u/.config/StoryCraft-old"));
         assert_eq!(folders_with(&Location::Auto, &probe(None, None), data.clone(), old.clone()).legacy, old);
         // The variable moves everything together, and never reads the real old profile.
         let f = folders_with(&Location::Auto, &probe(Some("/tmp/sc"), None), data.clone(), old.clone());
         assert_eq!(f.legacy, None);
         assert_eq!(f.config, Some(PathBuf::from("/tmp/sc")));
         assert_eq!(f.data, Some(PathBuf::from("/tmp/sc").join("data")));
-        assert!(f.rule.contains("SCRIPTCRAFT_CONFIG_DIR"));
+        assert!(f.rule.contains("STORYCRAFT_CONFIG_DIR"));
         // Set but empty: isolated, nothing anywhere.
         let f = folders_with(&Location::Auto, &probe(Some(""), None), data.clone(), None);
         assert_eq!((f.config, f.data), (None, None));
@@ -223,7 +223,7 @@ mod tests {
     fn legacy_folder_is_the_apps_old_folder() {
         if let Some(d) = legacy_settings_dir() {
             let name = d.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            assert!(name == "scriptcraft" || name == "ScriptCraft", "{}", d.display());
+            assert!(name == "storycraft" || name == "StoryCraft", "{}", d.display());
         }
     }
 }

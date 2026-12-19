@@ -1,5 +1,5 @@
 //! Windows only: embed version info (VERSIONINFO) and application manifest (`asInvoker`) into
-//! `scriptcraft-cli.exe`.
+//! `storycraft-cli.exe`.
 //!
 //! On every other target this does nothing. A missing resource compiler is a warning unless
 //! `SCRIPTCRAFT_REQUIRE_WINRES=1` is set (as in Windows release builds).
@@ -8,8 +8,8 @@
 
 const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.0.0.0" processorArchitecture="*" name="NoJuanNobody.ScriptCraft.CLI" type="win32"/>
-  <description>ScriptCraft command line and MCP server</description>
+  <assemblyIdentity version="1.0.0.0" processorArchitecture="*" name="StoryCraft.App.CLI" type="win32"/>
+  <description>StoryCraft command line and MCP server</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
@@ -33,12 +33,12 @@ fn main() {
     }
 
     let mut res = winresource::WindowsResource::new();
-    res.set("ProductName", "ScriptCraft")
-        .set("FileDescription", "ScriptCraft command line and MCP server")
-        .set("CompanyName", "ScriptCraft Contributors")
-        .set("LegalCopyright", "Copyright (c) ScriptCraft Contributors. MIT OR Apache-2.0.")
-        .set("OriginalFilename", "scriptcraft-cli.exe")
-        .set("InternalName", "scriptcraft-cli")
+    res.set("ProductName", "StoryCraft")
+        .set("FileDescription", "StoryCraft command line and MCP server")
+        .set("CompanyName", "StoryCraft Contributors")
+        .set("LegalCopyright", "Copyright (c) StoryCraft Contributors. MIT OR Apache-2.0.")
+        .set("OriginalFilename", "storycraft-cli.exe")
+        .set("InternalName", "storycraft-cli")
         .set_manifest(MANIFEST);
 
     if let Err(e) = res.compile() {
@@ -46,6 +46,6 @@ fn main() {
             eprintln!("embedding Windows resources failed: {e}");
             std::process::exit(1);
         }
-        println!("cargo:warning=scriptcraft-cli.exe built without version resources: {e}");
+        println!("cargo:warning=storycraft-cli.exe built without version resources: {e}");
     }
 }

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::ScriptApp;
 
 /// The note being written or edited.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct NoteEditor {
     /// The note's index when editing; `None` for a new note.
     pub index: Option<usize>,
@@ -106,10 +106,34 @@ pub fn paint_margin(app: &ScriptApp, p: &Painter, line: &Line, pr: Rect, z: f32)
     }
 }
 
+impl NoteEditor {
+    pub(crate) fn slot(&self, app: &ScriptApp) -> String {
+        let doc = &app.session.script;
+        let original = self.index.and_then(|i| doc.note_refs().get(i).copied()).and_then(|r| doc.note(r));
+        let text = doc.para(self.anchor.para).map_or("", |p| p.text.as_str());
+        let digest = scriptcraft_engine::project::digest;
+        format!(
+            "note:{:?}:{}:{}:{}:{}",
+            self.index,
+            self.anchor.para,
+            self.anchor.off,
+            digest(text.as_bytes()),
+            digest(original.map_or("", |n| n.text.as_str()).as_bytes())
+        )
+    }
+    fn open(self, app: &mut ScriptApp) {
+        let ed = match app.forms.get(&self.slot(app)) {
+            Some(crate::form_drafts::Form::Note(saved)) => Self { grab: true, ..saved.clone() },
+            _ => self,
+        };
+        app.note_editor = Some(ed);
+    }
+}
+
 /// Open the note editor for a new note on the selection.
 pub fn open_new_note(app: &mut ScriptApp) {
     let (a, b) = app.session.sel.ordered();
-    app.note_editor = Some(NoteEditor {
+    NoteEditor {
         index: None,
         anchor: a,
         focus: b,
@@ -117,7 +141,8 @@ pub fn open_new_note(app: &mut ScriptApp) {
         color: CardColor::Yellow,
         author: app.prefs.editing.note_author.clone(),
         grab: true,
-    });
+    }
+    .open(app);
 }
 
 /// Open the note editor on note `index`.
@@ -125,7 +150,7 @@ pub fn open_note(app: &mut ScriptApp, index: usize) -> bool {
     let refs = app.session.script.note_refs();
     let Some(n) = refs.get(index).and_then(|r| app.session.script.note(*r)).cloned() else { return false };
     let at = refs.get(index).map_or(Pos::default(), |r| Pos::new(r.para, n.start));
-    app.note_editor = Some(NoteEditor { index: Some(index), anchor: at, focus: at, text: n.text, color: n.color, author: n.author, grab: true });
+    NoteEditor { index: Some(index), anchor: at, focus: at, text: n.text, color: n.color, author: n.author, grab: true }.open(app);
     true
 }
 
@@ -220,6 +245,8 @@ pub fn dialogs(app: &mut ScriptApp, ctx: &egui::Context) {
 fn note_editor(app: &mut ScriptApp, ctx: &egui::Context) {
     let lang = app.prefs.appearance.language;
     let Some(mut ed) = app.note_editor.take() else { return };
+    let slot = ed.slot(app);
+    let before = ed.clone();
     let mut open = true;
     let mut save = false;
     let mut cancel = false;
@@ -275,6 +302,11 @@ fn note_editor(app: &mut ScriptApp, ctx: &egui::Context) {
                 }
             });
         });
+    if cancel || delete {
+        app.forms.remove(&slot);
+    } else if before.text != ed.text || before.color != ed.color || before.author != ed.author {
+        app.forms.put(slot.clone(), crate::form_drafts::Form::Note(ed.clone()));
+    }
     if save {
         let author = scriptcraft_doc::clean_author(&ed.author);
         app.prefs.editing.note_author = author.clone();
@@ -282,12 +314,20 @@ fn note_editor(app: &mut ScriptApp, ctx: &egui::Context) {
         match ed.index {
             Some(i) => {
                 v["index"] = json!(i);
-                app.run("note.edit", v);
+                if app.execute("note.edit", v).is_ok() {
+                    app.forms.remove(&slot);
+                } else {
+                    app.note_editor = Some(ed);
+                }
             }
             None => {
                 v["anchor"] = json!({"para": ed.anchor.para, "off": ed.anchor.off});
                 v["focus"] = json!({"para": ed.focus.para, "off": ed.focus.off});
-                app.run("note.add", v);
+                if app.execute("note.add", v).is_ok() {
+                    app.forms.remove(&slot);
+                } else {
+                    app.note_editor = Some(ed);
+                }
             }
         }
         return;
@@ -296,7 +336,7 @@ fn note_editor(app: &mut ScriptApp, ctx: &egui::Context) {
         app.run("note.delete", json!({"index": i}));
         return;
     }
-    if open && !cancel {
+    if open && !cancel && !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
         app.note_editor = Some(ed);
     }
 }

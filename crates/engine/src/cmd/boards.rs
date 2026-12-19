@@ -30,16 +30,16 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("bookmark.next", "Next Bookmark", "Edit › Bookmarks", bookmark_next).pure().when(has_bookmarks),
         CommandSpec::new("bookmark.previous", "Previous Bookmark", "Edit › Bookmarks", bookmark_previous).pure().when(has_bookmarks),
         CommandSpec::new("beat.add", "New Beat", "View › Beat Board", beat_add).params(
-            r#"{"title": string, "text": string, "color": colour name, "x": points, "y": points, "w": points, "h": points, "scene": n (link to scene n)} → {"id"}"#,
+            r#"{"title": string, "text": string, "kind": string, "color": colour name, "x": points, "y": points, "w": points, "h": points, "scene": n (link to scene n)} → {"id"}"#,
         ),
         CommandSpec::new("beat.edit", "Edit Beat", "View › Beat Board", beat_edit)
-            .params(r#"{"id": n, "title": string, "text": string, "color": colour name or null} (each optional but id)"#),
+            .params(r#"{"id": n, "title": string, "text": string, "kind": string, "color": colour name or null} (each optional but id)"#),
         CommandSpec::new("beat.move", "Move Beat", "View › Beat Board", beat_move)
             .params(r#"{"id": n, "x": points, "y": points, "w": points, "h": points} (each optional but id; the card comes to the front)"#),
         CommandSpec::new("beat.delete", "Delete Beat", "View › Beat Board", beat_delete).params(r#"{"id": n}"#).when(has_beats),
         CommandSpec::new("beat.list", "Beats", "View › Beat Board", beat_list).pure(),
         CommandSpec::new("beat.link", "Link Beat to Scene", "View › Beat Board", beat_link)
-            .params(r#"{"id": n, "scene": n (0-based) or null (unlink); default: the caret's scene}"#)
+            .params(r#"{"id": n, "scene": n (0-based) or null (unlink), "syncHeading": bool; default: the caret's scene}"#)
             .when(has_beats),
         CommandSpec::new("beat.goto", "Go to Beat's Scene", "View › Beat Board", beat_goto).params(r#"{"id": n}"#).pure().when(has_beats),
         CommandSpec::new("beat.toScene", "New Scene from Beat", "View › Beat Board", beat_to_scene)
@@ -214,12 +214,24 @@ fn beat_add(s: &mut Session, v: &Value) -> CmdResult {
     if scene.is_some() {
         s.script.link_beat(id, scene).map_err(|e| CmdError::Params(e.to_string()))?;
     }
+    if let Some(kind) = p::str(v, "kind") {
+        super::story::idea(s, &json!({"id": id, "kind": kind}))?;
+    }
     Ok(json!({"id": id, "beat": beat_json(s, id)}))
 }
 
 fn beat_edit(s: &mut Session, v: &Value) -> CmdResult {
     let id = beat_id(s, v)?;
     let c = if v.get("color").is_some() { Some(color(v)?) } else { None };
+    if let Some(kind) = p::str(v, "kind")
+        && let Some(idea) = s.script.story.ideas.get_mut(&id)
+        && idea.kind != kind
+    {
+        idea.entity = None;
+    }
+    if let Some(title) = p::str(v, "title") {
+        super::story::set_idea_title(s, id, title)?;
+    }
     let b = s.script.board.get_mut(id).ok_or_else(|| CmdError::Params(format!("no beat {id}")))?;
     if let Some(t) = p::str(v, "title") {
         b.title = scriptcraft_doc::clean_beat_title(t);
@@ -229,6 +241,9 @@ fn beat_edit(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(c) = c {
         b.color = c;
+    }
+    if let Some(kind) = p::str(v, "kind") {
+        super::story::idea(s, &json!({"id": id, "kind": kind}))?;
     }
     Ok(json!({"beat": beat_json(s, id)}))
 }
@@ -250,6 +265,8 @@ fn beat_move(s: &mut Session, v: &Value) -> CmdResult {
 fn beat_delete(s: &mut Session, v: &Value) -> CmdResult {
     let id = beat_id(s, v)?;
     s.script.board.remove(id);
+    s.script.story.ideas.remove(&id);
+    s.script.story.links.retain(|(a, b)| *a != id && *b != id);
     Ok(json!({"deleted": id}))
 }
 
@@ -265,6 +282,9 @@ fn beat_link(s: &mut Session, v: &Value) -> CmdResult {
         return Err(CmdError::Params("the caret is not in a scene: give `scene`".into()));
     }
     s.script.link_beat(id, scene).map_err(|e| CmdError::Params(e.to_string()))?;
+    if let Some(idea) = s.script.story.ideas.get_mut(&id) {
+        idea.sync_heading = scene.is_some() && idea.entity.is_none() && v["syncHeading"] == true;
+    }
     Ok(json!({"beat": beat_json(s, id)}))
 }
 
@@ -276,6 +296,9 @@ fn beat_goto(s: &mut Session, v: &Value) -> CmdResult {
 
 fn beat_to_scene(s: &mut Session, v: &Value) -> CmdResult {
     let id = beat_id(s, v)?;
+    if s.script.story.ideas.get(&id).is_some_and(|idea| idea.entity.is_some()) {
+        return Err(CmdError::Params("Create a scene idea and connect it to this character or location.".into()));
+    }
     let scenes = s.script.scenes();
     let at = match v.get("after") {
         None | Some(Value::Null) => s.script.paras.len(),
@@ -291,11 +314,22 @@ fn beat_to_scene(s: &mut Session, v: &Value) -> CmdResult {
     let mut head = scriptcraft_doc::Para::new(Element::SceneHeading, if title.trim().is_empty() { "INT. " } else { title.trim() });
     head.summary = scriptcraft_doc::sanitize(&text).split_whitespace().collect::<Vec<_>>().join(" ");
     head.color = c;
-    let at = at.min(s.script.paras.len());
-    s.script.paras.insert(at, head);
+    let pristine = matches!(s.script.paras.as_slice(), [p] if p.element == Element::SceneHeading
+        && p.text.is_empty() && p.beats.is_empty() && p.scene_number.is_none() && p.notes.is_empty()
+        && !s.script.story.scenes.contains_key(&p.scene_id));
+    let at = if pristine { 0 } else { at.min(s.script.paras.len()) };
+    if pristine {
+        let first = s.script.para_mut(0)?;
+        first.text = head.text;
+        first.summary = head.summary;
+        first.color = head.color;
+    } else {
+        s.script.paras.insert(at, head);
+    }
     s.script.paras.insert(at + 1, scriptcraft_doc::Para::new(Element::Action, ""));
     let scene = s.script.scenes().iter().position(|sc| sc.para == at);
     s.script.link_beat(id, scene).map_err(|e| CmdError::Params(e.to_string()))?;
+    s.script.story.ideas.entry(id).or_default().sync_heading = true;
     set_caret(s, Pos::new(at + 1, 0));
     Ok(json!({"scene": scene, "para": at, "beat": beat_json(s, id)}))
 }

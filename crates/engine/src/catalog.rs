@@ -98,7 +98,7 @@ pub const FEATURES: &[Feature] = &[
         &["spell.check", "spell.next", "spell.suggest", "spell.ignore", "spell.addWord", "ui.toggleSpelling"],
         "offline, English (US and British)",
     ),
-    f("Writing", "Thesaurus", Missing, &[], ""),
+    f("Writing", "Thesaurus", Done, &["spell.synonyms"], "Offline English WordNet lookup."),
     f(
         "Writing",
         "ScriptNotes",
@@ -113,7 +113,7 @@ pub const FEATURES: &[Feature] = &[
         &["alt.add", "alt.list", "alt.choose", "alt.next", "alt.previous", "alt.edit", "alt.delete", "ui.alternates"],
         "only the active line prints and exports as script text; alternates kept in FDX (ScriptCraft-only)",
     ),
-    f("Writing", "Format Assistant", Missing, &[], ""),
+    f("Writing", "Format Assistant", Done, &["format.assistant"], "Reports structural and element-format issues with paragraph navigation."),
     f(
         "Writing",
         "Speech-to-script (dictation)",
@@ -254,7 +254,7 @@ pub const FEATURES: &[Feature] = &[
         ],
         "per-author insertions, deletions, new paragraphs and element changes; accept/reject one, all or by author; compare two drafts by paragraph with word diffs (also `scriptcraft-cli compare`); kept in FDX (ScriptCraft-only)",
     ),
-    f("Production", "Watermarks", Missing, &[], ""),
+    f("Production", "Watermarks", Done, &["format.watermark"], "Text watermarks in PDF export and printing."),
     f(
         "Production",
         "Collaboration (real time)",
@@ -279,7 +279,7 @@ pub const FEATURES: &[Feature] = &[
         &["print.pages", "print.render", "print.printers", "print.send", "ui.print", "ui.printNow"],
         "page range, title page, revised pages; printer and copies (CUPS on macOS and Linux, the default printer on Windows), the browser's print window on the web; or open in the PDF viewer",
     ),
-    f("Files", "Templates (.fdxt)", Missing, &[], ""),
+    f("Files", "Templates (.fdxt)", Done, &["template.fdxt"], "Applies supported formatting settings from FDXT."),
     f("Files", "Autosave, crash recovery and backups", Done, &[], "data folder; recovery offered after a crash, previous versions kept on save"),
     f("Files", "Recent files", Done, &["ui.openRecent", "ui.clearRecent"], ""),
     f("Files", "Settings shared with the other Craft apps (config.toml, folder rules)", Done, &[], "craft-settings from storytold/craft-libs"),
@@ -295,7 +295,7 @@ pub const FEATURES: &[Feature] = &[
     f("View", "Dark mode", Done, &["ui.theme.toggle"], ""),
     f("View", "Zoom (menus, Ctrl/Cmd+wheel, pinch, fit page width)", Done, &["ui.zoomIn", "ui.zoomOut", "ui.zoomFit"], ""),
     f("View", "Speed view (no page breaks)", Done, &["view.speed", "ui.view.speed"], ""),
-    f("View", "Focus / typewriter mode", Missing, &[], ""),
+    f("View", "Focus / typewriter mode", Done, &[], "Imperfect Draft and centered caret modes in Script."),
     f(
         "View",
         "Runs in the browser (WebAssembly)",

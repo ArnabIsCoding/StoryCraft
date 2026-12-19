@@ -1,14 +1,14 @@
-//! `scriptcraft-cli`: ScriptCraft without a window.
+//! `storycraft-cli`: StoryCraft without a window.
 //!
 //! ```text
-//! scriptcraft-cli convert in.fountain out.pdf        # .fountain/.fdx → .pdf/.fdx/.fountain
-//! scriptcraft-cli commands [--json]                  # every command id
-//! scriptcraft-cli run [--open f | --sample] --cmd 'text.insert={"text":"Hi"}' … [--save out.fdx]
-//! scriptcraft-cli new tv-multi-camera pilot.fdx       # a new script from a template
-//! scriptcraft-cli compare draft1.fdx draft2.fdx       # what changed between two drafts
-//! scriptcraft-cli report script.fdx                  # character, scene and location reports
-//! scriptcraft-cli parity                             # Final Draft 13 parity checklist (Markdown)
-//! scriptcraft-cli mcp [--connect 127.0.0.1:7990]     # MCP server on stdio
+//! storycraft-cli convert in.fountain out.pdf        # .fountain/.fdx → .pdf/.fdx/.fountain
+//! storycraft-cli commands [--json]                  # every command id
+//! storycraft-cli run [--open f | --sample] --cmd 'text.insert={"text":"Hi"}' … [--save out.fdx]
+//! storycraft-cli new tv-multi-camera pilot.fdx       # a new script from a template
+//! storycraft-cli compare draft1.fdx draft2.fdx       # what changed between two drafts
+//! storycraft-cli report script.fdx                  # character, scene and location reports
+//! storycraft-cli parity                             # Final Draft 13 parity checklist (Markdown)
+//! storycraft-cli mcp [--connect 127.0.0.1:7990]     # MCP server on stdio
 //! ```
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -17,18 +17,18 @@ use std::process::ExitCode;
 use scriptcraft_engine::{Session, catalog};
 use serde_json::{Value, json};
 
-const USAGE: &str = "ScriptCraft command line
+const USAGE: &str = "StoryCraft command line
 
 USAGE:
-  scriptcraft-cli convert <in.fountain|in.fdx|in.docx|in.celtx|in.pdf> <out.pdf|out.fdx|out.fountain>
-  scriptcraft-cli commands [--json]
-  scriptcraft-cli run [--open <file> | --sample] [--cmd 'id' | --cmd 'id={json}']... [--save <file>]
-  scriptcraft-cli new <feature|tv-single-camera|tv-multi-camera|stage-play> <out.fdx|out.fountain|out.pdf>
-  scriptcraft-cli compare <older> <newer> [--json]
-  scriptcraft-cli report <file>
-  scriptcraft-cli parity
-  scriptcraft-cli mcp [--connect 127.0.0.1:<port>]
-  scriptcraft-cli version";
+  storycraft-cli convert <script.storycraft|script.fountain|script.fdx|script.docx|script.celtx|script.pdf> <out.storycraft|out.pdf|out.fdx|out.fountain>
+  storycraft-cli commands [--json]
+  storycraft-cli run [--open <file> | --sample] [--cmd 'id' | --cmd 'id={json}']... [--save <file>]
+  storycraft-cli new <feature|tv-single-camera|tv-multi-camera|stage-play> <out.storycraft|out.fdx|out.fountain|out.pdf>
+  storycraft-cli compare <older> <newer> [--json]
+  storycraft-cli report <file>
+  storycraft-cli parity
+  storycraft-cli mcp [--headless | --connect 127.0.0.1:<port>] --automation-read-root <dir> --automation-write-root <dir>
+  storycraft-cli version";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -45,7 +45,7 @@ fn main() -> ExitCode {
         }
         Some("mcp") => mcp(args.get(1..).unwrap_or(&[])),
         Some("version" | "--version" | "-V") => {
-            println!("scriptcraft-cli {}", env!("CARGO_PKG_VERSION"));
+            println!("storycraft-cli {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         _ => {
@@ -97,16 +97,13 @@ fn convert(a: &[String]) -> Result<(), String> {
     exec(&mut s, "file.open", json!({"path": input}))?;
     let ext = std::path::Path::new(output).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let id = match ext.as_str() {
+        "storycraft" | "spmd" | "txt" => "file.saveAs",
         "pdf" => "file.exportPdf",
         "fdx" => "file.exportFdx",
-        "fountain" | "spmd" | "txt" => "file.exportFountain",
-        _ => return Err(format!("unknown output type `.{ext}` (use .pdf, .fdx or .fountain)")),
+        "fountain" => "file.exportFountain",
+        _ => return Err(format!("unknown output type `.{ext}` (use .storycraft, .pdf, .fdx or .fountain)")),
     };
-    let r = if ext == "txt" || ext == "spmd" {
-        exec(&mut s, "file.saveAs", json!({"path": output}))?
-    } else {
-        exec(&mut s, id, json!({"path": output}))?
-    };
+    let r = exec(&mut s, id, json!({"path": output}))?;
     let pages = exec(&mut s, "document.stats", json!({}))?;
     println!("{} → {} ({} pages, {} scenes)", input, r["path"].as_str().unwrap_or(output), pages["pages"], pages["scenes"]);
     Ok(())
@@ -197,11 +194,5 @@ fn report(a: &[String]) -> Result<(), String> {
 }
 
 fn mcp(a: &[String]) -> Result<(), String> {
-    let backend: Box<dyn scriptcraft_mcp::Backend> = match a.iter().position(|x| x == "--connect") {
-        Some(i) => Box::new(scriptcraft_mcp::Remote::connect(a.get(i + 1).ok_or("--connect needs 127.0.0.1:PORT")?)?),
-        None => Box::new(scriptcraft_mcp::Headless::default()),
-    };
-    let mut server = scriptcraft_mcp::Server::new(backend);
-    let stdin = std::io::stdin();
-    server.serve(stdin.lock(), std::io::stdout()).map_err(|e| e.to_string())
+    scriptcraft_mcp::storycraft::serve(a)
 }

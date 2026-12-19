@@ -14,6 +14,11 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("file.new", "New Script", "File", new).key("Mod+N").pure(),
         CommandSpec::new("file.sample", "Open Sample Script", "Help", sample).pure(),
+        CommandSpec::new("file.sampleSeries", "Open Sample Series", "File", |s,_|{
+            s.replace_script(crate::sample_series::script()?);
+            s.path=None;
+            Ok(json!({}))
+        }).pure(),
         CommandSpec::new("file.open", "Open", "File", open).params(r#"{"path": ".fountain|.fdx file, or .docx|.celtx|.pdf (imported)"}"#).pure(),
         CommandSpec::new("file.import", "Import", "File", import)
             .params(r#"{"path": ".docx|.celtx|.pdf"} or {"name": "draft.docx", "data": base64} → {"paragraphs", "format", "notes"}"#)
@@ -23,6 +28,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportPdf", "Export PDF", "File › Export", export_pdf).params(r#"{"path": ".pdf"}"#).pure(),
         CommandSpec::new("file.exportFdx", "Export Final Draft (FDX)", "File › Export", export_fdx).params(r#"{"path": ".fdx"}"#).pure(),
         CommandSpec::new("file.exportFountain", "Export Fountain", "File › Export", export_fountain).params(r#"{"path": ".fountain"}"#).pure(),
+        CommandSpec::new("file.exportScenes", "Export BoardCraft Scene List", "File › Export", export_scenes).params("{path}").pure(),
+        CommandSpec::new("file.exportAnimatic", "Export FilmCraft Animatic", "File › Export", export_animatic).params("{path}").pure(),
+        CommandSpec::new("file.exportShots", "Export Shot List", "File › Export", export_shots).params("{path}").pure(),
         CommandSpec::new("file.load", "Open from Data", "File", load)
             .params(r#"{"name": "draft.fdx|draft.fountain|draft.docx|draft.celtx|draft.pdf", "text": string} or {"name", "data": base64} (no file system: the browser, agents)"#)
             .pure(),
@@ -62,7 +70,7 @@ fn imported(s: &mut Session, script: scriptcraft_doc::Script, format: Format, na
     s.replace_script(script);
     s.path = None;
     s.dirty = true;
-    s.status = format!("Imported {name}; save it as .fdx or .fountain to keep it");
+    s.status = format!("Imported {name}. Use Save Project to keep it as .storycraft.");
     json!({"paragraphs": s.script.paras.len(), "format": format.name(), "notes": notes, "name": name})
 }
 
@@ -88,8 +96,12 @@ fn import(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn write_to(s: &mut Session, path: PathBuf, keep: bool) -> CmdResult {
+    if keep && s.script.story.series.is_some() && Format::of(&path) != Some(Format::StoryCraft) {
+        return Err(CmdError::Params("Save the series as .storycraft or export an individual episode".into()));
+    }
     let format = io::write(&s.script, &path).map_err(CmdError::Failed)?;
-    s.status = format!("Saved {} ({})", path.display(), format.name());
+    let action = if keep && format != Format::Pdf { "Saved" } else { "Exported" };
+    s.status = format!("{action} {} ({})", path.display(), format.name());
     if keep && format != Format::Pdf {
         s.path = Some(path.clone());
         s.dirty = false;
@@ -128,6 +140,35 @@ fn export_fountain(s: &mut Session, v: &Value) -> CmdResult {
     export(s, v, Format::Fountain)
 }
 
+fn export_scenes(s: &mut Session, v: &Value) -> CmdResult {
+    let path = PathBuf::from(p::req_str(v, "path")?);
+    let layout = s.layout();
+    let bytes = serde_json::to_vec_pretty(&crate::animatic::scene_list(&s.script, &layout)).map_err(|e| CmdError::Failed(e.to_string()))?;
+    io::write_bytes(&path, &bytes).map_err(CmdError::Failed)?;
+    Ok(json!({"path": path}))
+}
+
+fn export_shots(s: &mut Session, v: &Value) -> CmdResult {
+    let path = PathBuf::from(p::req_str(v, "path")?);
+    io::write_bytes(&path, crate::animatic::shot_list(&s.script).as_bytes()).map_err(CmdError::Failed)?;
+    Ok(json!({"path": path}))
+}
+
+fn export_animatic(s: &mut Session, v: &Value) -> CmdResult {
+    let path = PathBuf::from(p::req_str(v, "path")?);
+    if path.extension().and_then(|p| p.to_str()).is_none_or(|s| !s.eq_ignore_ascii_case("otio")) {
+        return Err(CmdError::Params("Use an .otio path for the timeline".into()));
+    }
+    let export = crate::animatic::build(&s.script).map_err(CmdError::Failed)?;
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    std::fs::create_dir_all(parent.join("media")).map_err(|e| CmdError::Failed(e.to_string()))?;
+    for (name, bytes) in export.media {
+        io::write_bytes(&parent.join(name), &bytes).map_err(CmdError::Failed)?;
+    }
+    io::write_bytes(&path, export.timeline.as_bytes()).map_err(CmdError::Failed)?;
+    Ok(json!({"path": path}))
+}
+
 fn load(s: &mut Session, v: &Value) -> CmdResult {
     let name = p::req_str(v, "name")?;
     let format = Format::of(std::path::Path::new(name)).ok_or_else(|| CmdError::Params(format!("unknown file type: {name}")))?;
@@ -151,6 +192,20 @@ fn load(s: &mut Session, v: &Value) -> CmdResult {
 
 fn export_data(s: &mut Session, v: &Value) -> CmdResult {
     let f = p::req_str(v, "format")?.to_ascii_lowercase();
+    if f == "shots" {
+        let data = crate::animatic::shot_list(&s.script);
+        return Ok(json!({"name": "Shot list.csv", "data": crate::b64::encode(data.as_bytes()), "bytes": data.len()}));
+    }
+    if f == "scenes" || f == "animatic" {
+        let (name, bytes) = if f == "scenes" {
+            let layout = s.layout();
+            let value = crate::animatic::scene_list(&s.script, &layout);
+            ("Story.scenes.json", serde_json::to_vec_pretty(&value).map_err(|e| CmdError::Failed(e.to_string()))?)
+        } else {
+            ("Animatic.zip", crate::animatic::bundle(&s.script).map_err(CmdError::Failed)?)
+        };
+        return Ok(json!({"name": name, "data": crate::b64::encode(&bytes), "bytes": bytes.len()}));
+    }
     if f == "csv" {
         let l = s.layout();
         let bytes = crate::breakdown::csv(&s.script, &l).into_bytes();
@@ -158,20 +213,36 @@ fn export_data(s: &mut Session, v: &Value) -> CmdResult {
         return Ok(json!({"name": format!("{stem} Breakdown.csv"), "data": crate::b64::encode(&bytes), "bytes": bytes.len()}));
     }
     let (format, ext) = match f.as_str() {
+        "storycraft" => (Format::StoryCraft, "storycraft"),
         "pdf" => (Format::Pdf, "pdf"),
         "fdx" => (Format::Fdx, "fdx"),
         "fountain" => (Format::Fountain, "fountain"),
         other => return Err(CmdError::Params(format!("unknown format `{other}` (pdf, fdx, fountain or csv)"))),
     };
     let bytes = io::encode(&s.script, format).map_err(CmdError::Failed)?;
-    let stem = export_stem(s);
+    let stem = if format == Format::StoryCraft { project_stem(s) } else { export_stem(s) };
     Ok(json!({"name": format!("{stem}.{ext}"), "data": crate::b64::encode(&bytes), "bytes": bytes.len()}))
 }
 
 /// The file name stem for exports: the script's file, else its title, else Untitled.
-fn export_stem(s: &Session) -> String {
+pub fn export_stem(s: &Session) -> String {
+    if let Some(book) = &s.script.story.series
+        && let Some(episode) = book.episode(&book.active)
+    {
+        return safe_stem(&format!("{} - {} - {}", episode.code, book.title, episode.title));
+    }
+    project_stem(s)
+}
+
+pub fn project_stem(s: &Session) -> String {
     s.path.as_ref().and_then(|p| p.file_stem()).and_then(|x| x.to_str()).map(str::to_string).unwrap_or_else(|| {
-        let t = s.script.title.title.trim();
-        if t.is_empty() { "Untitled".to_string() } else { t.to_string() }
+        let title = s.script.story.series.as_ref().map_or(&s.script.title.title, |book| &book.title);
+        safe_stem(title)
     })
+}
+
+fn safe_stem(title: &str) -> String {
+    let cleaned: String = title.chars().take(112).map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
+    let name = cleaned.trim().trim_matches('.').trim();
+    if name.is_empty() { "Untitled".into() } else { name.into() }
 }

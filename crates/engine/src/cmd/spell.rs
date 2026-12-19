@@ -16,10 +16,23 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("spell.check", "Check Spelling", L, check).params(r#"{"para": n (optional: one paragraph)}"#).pure(),
         CommandSpec::new("spell.next", "Next Misspelling", L, next).key("Mod+;").pure(),
+        CommandSpec::new("spell.synonyms", "Thesaurus", "Tools", synonyms).params("{word}").pure(),
         CommandSpec::new("spell.suggest", "Spelling Suggestions", L, suggest).params(r#"{"word": string, "count": n}"#).pure(),
         CommandSpec::new("spell.ignore", "Ignore Word", L, ignore).params(r#"{"word": string (default: the selection)}"#).pure(),
         CommandSpec::new("spell.addWord", "Add to Dictionary", L, add_word).params(r#"{"word": string (default: the selection)}"#).pure(),
     ]
+}
+
+fn synonyms(_: &mut Session, v: &Value) -> CmdResult {
+    let word = p::req_str(v, "word")?;
+    if word.len() > 120 {
+        return Err(crate::CmdError::Params("Choose one English word".into()));
+    }
+    Ok(json!(
+        scriptcraft_spell::synonyms(word)
+            .map(|(kind, values)| json!({"partOfSpeech": kind, "words": values.split(',').collect::<Vec<_>>()}))
+            .collect::<Vec<_>>()
+    ))
 }
 
 /// Words the script itself vouches for: character names, locations, title page.

@@ -39,6 +39,7 @@ fn key_from(name: &str) -> Option<egui::Key> {
     egui::Key::from_name(name).or(match name.to_ascii_lowercase().as_str() {
         "enter" | "return" => Some(egui::Key::Enter),
         "esc" | "escape" => Some(egui::Key::Escape),
+        "alt" => Some(egui::Key::AltLeft),
         "tab" => Some(egui::Key::Tab),
         "backspace" => Some(egui::Key::Backspace),
         "delete" => Some(egui::Key::Delete),
@@ -68,7 +69,8 @@ fn mods(p: &Value) -> egui::Modifiers {
 pub fn inspect(app: &mut ScriptApp, ctx: &egui::Context) -> Value {
     let r = ctx.content_rect();
     json!({
-        "view": app.view.id(),
+        "view": app.view.id(), "studio":app.combined(),"episode":app.session.script.episode_code(), "tint":app.writing.tint,
+        "projectPath": app.session.path,
         "dark": app.dark,
         "zoom": app.canvas.zoom,
         "navigator": app.navigator,

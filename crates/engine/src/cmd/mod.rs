@@ -16,9 +16,11 @@ pub mod production;
 pub mod report;
 pub mod revision;
 pub mod scene;
+pub mod series;
 pub mod smart;
 pub mod speech;
 pub mod spell;
+pub mod story;
 pub mod structure;
 pub mod tags;
 pub mod template;
@@ -42,6 +44,7 @@ pub fn registry() -> Registry {
     v.extend(smart::specs());
     v.extend(spell::specs());
     v.extend(scene::specs());
+    v.extend(series::specs());
     v.extend(production::specs());
     v.extend(title::specs());
     v.extend(report::specs());
@@ -59,6 +62,7 @@ pub fn registry() -> Registry {
     v.extend(template::specs());
     v.extend(track::specs());
     v.extend(compare::specs());
+    v.extend(story::specs());
     Registry::new(v)
 }
 

@@ -13,6 +13,8 @@ mod format;
 pub mod page_setup;
 mod production;
 pub mod revision;
+pub mod series;
+pub mod story;
 mod structure;
 mod style;
 pub mod template;
@@ -63,6 +65,9 @@ pub enum DocError {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Para {
+    /// Stable scene identity in native projects.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub scene_id: String,
     pub element: Element,
     pub text: String,
     /// Locked scene number (scene headings only), e.g. `"12A"`.
@@ -199,6 +204,7 @@ impl Para {
         }
         text = sanitize(&text);
         Para {
+            scene_id: String::new(),
             element,
             text,
             scene_number: None,
@@ -399,6 +405,8 @@ pub struct Settings {
     /// Track changes.
     #[serde(skip_serializing_if = "TrackSettings::is_default")]
     pub track: TrackSettings,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub watermark: String,
 }
 
 impl Default for Settings {
@@ -416,6 +424,7 @@ impl Default for Settings {
             voices: Voices::default(),
             scene_letters: false,
             track: TrackSettings::default(),
+            watermark: String::new(),
         }
     }
 }
@@ -464,6 +473,8 @@ pub struct Script {
     /// The beat board.
     #[serde(default, skip_serializing_if = "BeatBoard::is_empty")]
     pub board: BeatBoard,
+    #[serde(default, skip_serializing_if = "story::Story::is_empty")]
+    pub story: story::Story,
 }
 
 impl Default for Script {
@@ -481,13 +492,13 @@ impl Script {
             settings: Settings::default(),
             structure_tail: Vec::new(),
             board: BeatBoard::default(),
+            story: story::Story::default(),
         }
     }
 
     /// A script from paragraphs (an empty list gets one empty Action).
     pub fn from_paras(paras: Vec<Para>) -> Result<Self, DocError> {
-        let mut s =
-            Script { title: TitlePage::default(), paras, settings: Settings::default(), structure_tail: Vec::new(), board: BeatBoard::default() };
+        let mut s = Script { paras, ..Script::new() };
         s.normalize()?;
         Ok(s)
     }

@@ -15,6 +15,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("template.apply", "Apply Template Formatting", "Format › Template", apply)
             .params(r#"{"template": id} (element settings, page setup and scene lettering; the text is kept)"#),
         CommandSpec::new("template.current", "Current Template", "Format › Template", current).pure(),
+        CommandSpec::new("template.fdxt", "Apply FDXT Template Formatting", "Format › Template", fdxt).params("{xml} or {data}"),
     ]
 }
 
@@ -67,6 +68,31 @@ fn current(s: &mut Session, _: &Value) -> CmdResult {
         Some(t) => json_of(t),
         None => json!({"id": null, "name": "Custom"}),
     })
+}
+
+fn fdxt(s: &mut Session, v: &Value) -> CmdResult {
+    let input = if let Some(xml) = p::str(v, "xml") {
+        xml.to_string()
+    } else {
+        let data = p::req_str(v, "data")?;
+        if data.len() > 6 << 20 {
+            return Err(CmdError::Params("Template file is too large".into()));
+        }
+        crate::io::decode(&crate::b64::decode(data).map_err(CmdError::Params)?)
+    };
+    if input.len() > 4 << 20 {
+        return Err(CmdError::Params("Template file is too large".into()));
+    }
+    let template = scriptcraft_fdx::parse(&input).map_err(|e| CmdError::Failed(e.to_string()))?;
+    let to = &mut s.script.settings;
+    let from = template.settings;
+    to.elements = from.elements;
+    to.page = from.page;
+    to.show_scene_numbers = from.show_scene_numbers;
+    to.scene_letters = from.scene_letters;
+    to.more_contd = from.more_contd;
+    to.auto_contd = from.auto_contd;
+    Ok(json!({"applied": true}))
 }
 
 #[cfg(test)]
