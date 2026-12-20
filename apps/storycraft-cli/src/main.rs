@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 const USAGE: &str = "StoryCraft command line
 
 USAGE:
-  storycraft-cli convert <script.storycraft|script.fountain|script.fdx|script.docx|script.celtx|script.pdf> <out.storycraft|out.pdf|out.fdx|out.fountain>
+  storycraft-cli convert <script.storycraft|script.fountain|script.fdx|script.docx|script.celtx|script.pdf> <out.storycraft|out.pdf|out.fdx|out.fountain|out.docx>
   storycraft-cli commands [--json]
   storycraft-cli run [--open <file> | --sample] [--cmd 'id' | --cmd 'id={json}']... [--save <file>]
   storycraft-cli new <feature|tv-single-camera|tv-multi-camera|stage-play> <out.storycraft|out.fdx|out.fountain|out.pdf>
@@ -101,7 +101,8 @@ fn convert(a: &[String]) -> Result<(), String> {
         "pdf" => "file.exportPdf",
         "fdx" => "file.exportFdx",
         "fountain" => "file.exportFountain",
-        _ => return Err(format!("unknown output type `.{ext}` (use .storycraft, .pdf, .fdx or .fountain)")),
+        "docx" => "file.exportDocx",
+        _ => return Err(format!("unknown output type `.{ext}` (use .storycraft, .pdf, .fdx, .fountain or .docx)")),
     };
     let r = exec(&mut s, id, json!({"path": output}))?;
     let pages = exec(&mut s, "document.stats", json!({}))?;

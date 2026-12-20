@@ -25,7 +25,7 @@ In Script, Studio or Story, tap **Alt** to see the current scene’s emotion cho
 
 StoryCraft starts in **Dark mode**. Choose **Dark mode** or **Light mode** in the **View** menu. StoryCraft remembers the choice on this device.
 
-**Save Project** writes a `.storycraft` file. **File › Export** writes conventional Fountain, FDX, or PDF. Preview exports the BoardCraft scene list or the FilmCraft timeline. Keep the exported `media/` folder beside the `.otio` file.
+**Save Project** writes a `.storycraft` file. **File › Export** writes Fountain, FDX, PDF, or a Word document (`.docx`) with editable screenplay styles and dual dialogue. Preview exports the BoardCraft scene list or the FilmCraft timeline. Keep the exported `media/` folder beside the `.otio` file.
 
 **File › Auto Save** is off by default on desktop. Turn it on to save applied changes to a named `.storycraft` project after two seconds of inactivity. StoryCraft remembers the setting. Use Ctrl+S (Cmd+S on macOS) for the first save or to save immediately. Crash recovery runs independently. Browser recovery stays in the current browser profile. Choose **Download project** to keep a file.
 

@@ -14,6 +14,7 @@ pub mod cmd;
 pub mod collab;
 pub mod compare;
 pub mod dictation;
+mod docx;
 pub mod io;
 pub mod project;
 pub mod reports;

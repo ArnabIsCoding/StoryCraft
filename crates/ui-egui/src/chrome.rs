@@ -232,6 +232,7 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
                 item(app, ui, "Export PDF…", "ui.exportPdf", "");
                 item(app, ui, "Export Final Draft (FDX)…", "ui.exportFdx", "");
                 item(app, ui, "Export Fountain…", "ui.exportFountain", "");
+                item(app, ui, "Export Word (.docx)…", "ui.exportDocx", "");
                 ui.separator();
                 item(app, ui, "Collaborate…", "ui.collaborate", "");
                 ui.separator();

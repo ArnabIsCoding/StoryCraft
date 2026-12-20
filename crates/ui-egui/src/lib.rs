@@ -161,6 +161,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.exportPdf", "Export PDF…", "File", ""),
     ("ui.exportFdx", "Export Final Draft (FDX)…", "File", ""),
     ("ui.exportFountain", "Export Fountain…", "File", ""),
+    ("ui.exportDocx", "Export Word (.docx)…", "File", ""),
     ("ui.about", "About StoryCraft", "Help", ""),
     ("ui.quit", "Quit StoryCraft", "File", "Mod+Q"),
     ("ui.openRecent", "Open Recent", "File", ""),
@@ -960,6 +961,7 @@ impl ScriptApp {
             "ui.exportPdf" if self.host.is_some() && path.is_none() => return self.host_save("pdf"),
             "ui.exportFdx" if self.host.is_some() && path.is_none() => return self.host_save("fdx"),
             "ui.exportFountain" if self.host.is_some() && path.is_none() => return self.host_save("fountain"),
+            "ui.exportDocx" if self.host.is_some() && path.is_none() => return self.host_save("docx"),
             "ui.exportAnimatic" if self.host.is_some() && path.is_none() => return self.host_save("animatic"),
             "ui.exportScenes" if self.host.is_some() && path.is_none() => return self.host_save("scenes"),
             "ui.exportShots" if self.host.is_some() && path.is_none() => return self.host_save("shots"),
@@ -1002,10 +1004,11 @@ impl ScriptApp {
                 };
                 return self.execute("file.saveAs", json!({"path": path}));
             }
-            "ui.exportPdf" | "ui.exportFdx" | "ui.exportFountain" => {
+            "ui.exportPdf" | "ui.exportFdx" | "ui.exportFountain" | "ui.exportDocx" => {
                 let (ext, cmd) = match id {
                     "ui.exportPdf" => ("pdf", "file.exportPdf"),
                     "ui.exportFdx" => ("fdx", "file.exportFdx"),
+                    "ui.exportDocx" => ("docx", "file.exportDocx"),
                     _ => ("fountain", "file.exportFountain"),
                 };
                 let stem = scriptcraft_engine::cmd::file::export_stem(&self.session);

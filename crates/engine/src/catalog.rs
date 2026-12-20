@@ -272,6 +272,7 @@ pub const FEATURES: &[Feature] = &[
         "Shot and General kept with a `[[shot]]` / `[[general]]` note; other apps read them as action",
     ),
     f("Files", "PDF export", Done, &["file.exportPdf"], "embedded Courier Badi, selectable text"),
+    f("Files", "Word (.docx) export", Done, &["file.exportDocx", "ui.exportDocx"], "editable screenplay styles, dual dialogue, Word pagination"),
     f(
         "Files",
         "Print",

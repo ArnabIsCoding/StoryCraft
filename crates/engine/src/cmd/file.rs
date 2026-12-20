@@ -28,6 +28,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportPdf", "Export PDF", "File › Export", export_pdf).params(r#"{"path": ".pdf"}"#).pure(),
         CommandSpec::new("file.exportFdx", "Export Final Draft (FDX)", "File › Export", export_fdx).params(r#"{"path": ".fdx"}"#).pure(),
         CommandSpec::new("file.exportFountain", "Export Fountain", "File › Export", export_fountain).params(r#"{"path": ".fountain"}"#).pure(),
+        CommandSpec::new("file.exportDocx", "Export Word (.docx)", "File › Export", export_docx).params(r#"{"path": ".docx"}"#).pure(),
         CommandSpec::new("file.exportScenes", "Export BoardCraft Scene List", "File › Export", export_scenes).params("{path}").pure(),
         CommandSpec::new("file.exportAnimatic", "Export FilmCraft Animatic", "File › Export", export_animatic).params("{path}").pure(),
         CommandSpec::new("file.exportShots", "Export Shot List", "File › Export", export_shots).params("{path}").pure(),
@@ -35,7 +36,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"name": "draft.fdx|draft.fountain|draft.docx|draft.celtx|draft.pdf", "text": string} or {"name", "data": base64} (no file system: the browser, agents)"#)
             .pure(),
         CommandSpec::new("document.export", "Export as Data", "File › Export", export_data)
-            .params(r#"{"format": "pdf"|"fdx"|"fountain"|"csv" (the breakdown)} → {"name", "data": base64}"#)
+            .params(r#"{"format": "pdf"|"fdx"|"fountain"|"docx"|"csv" (the breakdown)} → {"name", "data": base64}"#)
             .pure(),
     ]
 }
@@ -96,6 +97,9 @@ fn import(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn write_to(s: &mut Session, path: PathBuf, keep: bool) -> CmdResult {
+    if keep && Format::of(&path) == Some(Format::Docx) {
+        return Err(CmdError::Params("Use Export Word (.docx) to create a Word document".into()));
+    }
     if keep && s.script.story.series.is_some() && Format::of(&path) != Some(Format::StoryCraft) {
         return Err(CmdError::Params("Save the series as .storycraft or export an individual episode".into()));
     }
@@ -138,6 +142,9 @@ fn export_fdx(s: &mut Session, v: &Value) -> CmdResult {
 }
 fn export_fountain(s: &mut Session, v: &Value) -> CmdResult {
     export(s, v, Format::Fountain)
+}
+fn export_docx(s: &mut Session, v: &Value) -> CmdResult {
+    export(s, v, Format::Docx)
 }
 
 fn export_scenes(s: &mut Session, v: &Value) -> CmdResult {
@@ -217,7 +224,8 @@ fn export_data(s: &mut Session, v: &Value) -> CmdResult {
         "pdf" => (Format::Pdf, "pdf"),
         "fdx" => (Format::Fdx, "fdx"),
         "fountain" => (Format::Fountain, "fountain"),
-        other => return Err(CmdError::Params(format!("unknown format `{other}` (pdf, fdx, fountain or csv)"))),
+        "docx" => (Format::Docx, "docx"),
+        other => return Err(CmdError::Params(format!("unknown format `{other}` (pdf, fdx, fountain, docx or csv)"))),
     };
     let bytes = io::encode(&s.script, format).map_err(CmdError::Failed)?;
     let stem = if format == Format::StoryCraft { project_stem(s) } else { export_stem(s) };

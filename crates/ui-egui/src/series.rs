@@ -611,7 +611,9 @@ fn detail(app: &mut ScriptApp, ui: &mut Ui, state: &mut State, b: &Series, e: &E
     }
     ui.add_space(8.);
     ui.menu_button("Export episode", |ui| {
-        for (name, cmd) in [("PDF", "ui.exportPdf"), ("Fountain", "ui.exportFountain"), ("Final Draft", "ui.exportFdx")] {
+        for (name, cmd) in
+            [("PDF", "ui.exportPdf"), ("Fountain", "ui.exportFountain"), ("Final Draft", "ui.exportFdx"), ("Word (.docx)", "ui.exportDocx")]
+        {
             if ui.button(name).clicked() {
                 open(app, &e.code, None, false);
                 app.run(cmd, json!({}));

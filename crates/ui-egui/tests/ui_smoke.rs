@@ -381,11 +381,14 @@ fn browser_style_open_and_download() {
     step(&mut h, 3);
     h.state_mut().execute("ui.exportPdf", json!({})).unwrap();
     h.state_mut().execute("ui.exportFdx", json!({})).unwrap();
+    h.state_mut().execute("ui.exportDocx", json!({})).unwrap();
     {
         let s = saved.lock().unwrap();
         assert_eq!(s[0].0, "Night Signal.pdf");
         assert!(s[0].1.starts_with(b"%PDF"));
         assert_eq!(s[1].0, "Night Signal.fdx");
+        assert_eq!(s[2].0, "Night Signal.docx");
+        assert!(s[2].1.starts_with(b"PK"));
     }
     h.state_mut().execute("ui.open", json!({})).unwrap();
     step(&mut h, 2);

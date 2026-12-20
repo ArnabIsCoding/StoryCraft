@@ -340,7 +340,10 @@ fn load_and_export_data() {
     assert!(crate::b64::decode(pdf["data"].as_str().unwrap()).unwrap().starts_with(b"%PDF"));
     assert!(t.run("file.load", &json!({"name": "z.doc", "text": "x"})).is_err());
     assert!(t.run("file.load", &json!({"name": "z.fdx", "data": "!!"})).is_err());
-    assert!(t.run("document.export", &json!({"format": "docx"})).is_err());
+    let word = run(&mut s, "document.export", json!({"format": "docx"}));
+    assert_eq!(word["name"], "Night Signal.docx");
+    assert!(crate::b64::decode(word["data"].as_str().unwrap()).unwrap().starts_with(b"PK"));
+    assert!(t.run("document.export", &json!({"format": "doc"})).is_err());
 }
 
 #[test]

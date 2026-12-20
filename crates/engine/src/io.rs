@@ -1,6 +1,5 @@
 //! Reading and writing script files by extension: `.fountain` (also `.spmd`, `.txt`), `.fdx`;
-//! `.pdf` is exported, and imported by where its text sits; `.docx` and `.celtx` are imported
-//! only (see `scriptcraft-import`).
+//! `.pdf` and `.docx` are exported and imported; `.celtx` is imported only.
 
 use std::path::Path;
 
@@ -108,7 +107,8 @@ pub fn encode(script: &Script, format: Format) -> Result<Vec<u8>, String> {
         Format::Fountain => Ok(scriptcraft_fountain::write(script).into_bytes()),
         Format::Fdx => Ok(scriptcraft_fdx::write(script).into_bytes()),
         Format::Pdf => scriptcraft_pdf::export(script).map_err(|e| e.to_string()),
-        Format::Docx | Format::Celtx => Err(format!("ScriptCraft opens {} files but can't save them; save as .fdx or .fountain", format.name())),
+        Format::Docx => crate::docx::encode(script),
+        Format::Celtx => Err(format!("ScriptCraft opens {} files but can't save them; save as .fdx or .fountain", format.name())),
     }
 }
 
@@ -132,10 +132,8 @@ pub fn read_noted(path: &Path) -> Result<(Script, Format, Vec<String>), String> 
 /// Write a script file (format by extension), through a temporary file so a failed write never
 /// leaves half a script behind.
 pub fn write(script: &Script, path: &Path) -> Result<Format, String> {
-    let format = Format::of(path).ok_or_else(|| format!("unknown file type (use .fountain, .fdx or .pdf): {}", path.display()))?;
-    if matches!(format, Format::Docx | Format::Celtx) {
-        return Err(format!("ScriptCraft opens {} files but can't save them; save as .fdx or .fountain", format.name()));
-    }
+    let format =
+        Format::of(path).ok_or_else(|| format!("unknown file type (use .storycraft, .fountain, .fdx, .pdf or .docx): {}", path.display()))?;
     let bytes = encode(script, format)?;
     write_bytes(path, &bytes)?;
     Ok(format)
