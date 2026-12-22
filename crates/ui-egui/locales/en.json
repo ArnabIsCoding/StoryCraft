@@ -92,6 +92,8 @@
   "Element Settings…": "Element Settings…",
   "Element of the current paragraph (Enter and Tab change it as you type)": "Element of the current paragraph (Enter and Tab change it as you type)",
   "Enter goes to": "Enter goes to",
+  "Est. runtime {time}": "Est. runtime {time}",
+  "Estimated minutes and seconds at one minute per screenplay page. Only the written part of the last page counts.": "Estimated minutes and seconds at one minute per screenplay page. Only the written part of the last page counts.",
   "Export": "Export",
   "Export Breakdown": "Export Breakdown",
   "Export Breakdown (CSV)…": "Export Breakdown (CSV)…",

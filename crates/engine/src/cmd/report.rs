@@ -80,6 +80,7 @@ fn stats(s: &mut Session, _: &Value) -> CmdResult {
     let l = s.layout();
     Ok(json!({
         "pages": l.script_pages(),
+        "estimatedRuntimeSeconds": l.estimated_runtime_seconds(),
         "scenes": s.script.scenes().len(),
         "paragraphs": s.script.paras.len(),
         "words": s.script.word_count(),

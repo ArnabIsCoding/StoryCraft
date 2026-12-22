@@ -21,6 +21,8 @@ Open **Series** to organize the current screenplay into seasons and episodes. Ea
 
 The **Studio** tab in Script combines scene notes, the editable screenplay and an episode timeline. Select a note or timeline block to jump to its scene. Right-click a block to set its dominant emotion, and use **Tint screenplay** to show or hide emotion colors on the page.
 
+In Script, Studio and Reports, the status bar shows **Est. runtime** in minutes and seconds. StoryCraft uses the same one-minute-per-page guideline as industry-standard screenwriting apps. It skips the title page and counts only the written portion of the last page, so a page and a half shows as `01:30`. Dialogue and action can play faster or slower.
+
 In Script, Studio or Story, tap **Alt** to see the current scene’s emotion choices. Press **1** for Tension, **2** for Suspense, **3** for Fear, **4** for Happiness, **5** for Sadness or **6** to clear all emotion levels. Press **Esc** to cancel. You can also hold Alt while pressing the number.
 
 StoryCraft starts in **Dark mode**. Choose **Dark mode** or **Light mode** in the **View** menu. StoryCraft remembers the choice on this device.
