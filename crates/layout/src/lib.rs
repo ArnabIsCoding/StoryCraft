@@ -203,6 +203,25 @@ impl Layout {
         self.pages.iter().filter(|p| !p.title_page).count()
     }
 
+    /// About one minute per screenplay page, prorating the last page through its lowest written row.
+    pub fn estimated_runtime_seconds(&self) -> usize {
+        let height = body_rows(self.paper) as f32 * LINE_H;
+        for page in self.pages.iter().rev() {
+            let Some(number) = page.number else { continue };
+            let bottom = page
+                .lines
+                .iter()
+                .filter(|line| line.kind == LineKind::Body && !line.text.trim().is_empty())
+                .map(|line| line.y + LINE_H - TOP)
+                .fold(0.0, f32::max);
+            if bottom > 0.0 {
+                let seconds = (60.0 * bottom / height).round() as usize;
+                return number.saturating_sub(1).saturating_mul(60).saturating_add(seconds);
+            }
+        }
+        0
+    }
+
     /// The page number paragraph `para` starts on, counting script pages from 1 (1 when unknown).
     pub fn page_number_of(&self, para: usize) -> usize {
         self.para_page.get(para).and_then(|i| self.pages.get(*i)).and_then(|p| p.number).unwrap_or(1)

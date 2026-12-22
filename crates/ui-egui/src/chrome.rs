@@ -687,10 +687,6 @@ pub fn status_bar(app: &mut ScriptApp, ui: &mut Ui, status: Option<String>) {
                         l.script_pages(),
                         app.session.script.word_count()
                     )));
-                    if !compact && ui.available_width() > 600. {
-                        ui.separator();
-                        ui.label(soft("Select a scene to follow its notes and script".into()));
-                    }
                 } else if view != View::Page {
                     ui.label(soft(lang.format("Scene {scene} of {scenes}", &[("scene", scene), ("scenes", scenes.to_string())])));
                 } else {
@@ -703,6 +699,18 @@ pub fn status_bar(app: &mut ScriptApp, ui: &mut Ui, status: Option<String>) {
                         ui.label(soft("·".into()));
                         ui.label(soft(lang.format("{count} words", &[("count", (app.session.script.word_count()).to_string())])));
                     }
+                }
+                if matches!(view, View::Page | View::Reports) {
+                    let seconds = l.estimated_runtime_seconds();
+                    let time = format!("{:02}:{:02}", seconds / 60, seconds % 60);
+                    ui.label(soft("·".into()));
+                    ui.label(soft(lang.format("Est. runtime {time}", &[("time", time)]))).on_hover_text(
+                        lang.text("Estimated minutes and seconds at one minute per screenplay page. Only the written part of the last page counts."),
+                    );
+                }
+                if app.combined() && !compact && ui.available_width() > 600. {
+                    ui.separator();
+                    ui.label(soft("Select a scene to follow its notes and script".into()));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if !compact && let Some(book) = &app.session.script.story.series {

@@ -15,6 +15,20 @@ fn kind(page: &Page, k: LineKind) -> Vec<&Line> {
 }
 
 #[test]
+fn runtime_uses_the_written_fraction_of_the_last_page() {
+    assert_eq!(layout(&Script::new()).estimated_runtime_seconds(), 0);
+    let mut s = action_lines(14); // 14 lines and 13 gaps fill half a Letter page.
+    s.settings.title_page = true;
+    s.title.title = "Night Signal".into();
+    s.settings.page.footer.right = "{page}".into();
+    s.paras.push(Para::new(Element::Action, ""));
+    assert_eq!(layout(&s).estimated_runtime_seconds(), 30);
+    assert_eq!(layout(&action_lines(27 + 14)).estimated_runtime_seconds(), 90);
+    s.settings.page.paper = Paper::A4;
+    assert_eq!(layout(&s).estimated_runtime_seconds(), 28);
+}
+
+#[test]
 fn a4_has_58_lines() {
     assert_eq!(body_rows(Paper::Letter), 54);
     assert_eq!(body_rows(Paper::A4), 58);

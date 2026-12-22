@@ -92,6 +92,8 @@
   "Element Settings…": "Настройки элементов…",
   "Element of the current paragraph (Enter and Tab change it as you type)": "Элемент текущего абзаца (Enter и Tab меняют его при вводе)",
   "Enter goes to": "Элемент после Enter",
+  "Est. runtime {time}": "Примерная длительность {time}",
+  "Estimated minutes and seconds at one minute per screenplay page. Only the written part of the last page counts.": "Время в минутах и секундах из расчёта одна минута на страницу сценария. На последней странице учитывается только заполненная часть.",
   "Export": "Экспорт",
   "Export Breakdown": "Экспорт постановочного отчёта",
   "Export Breakdown (CSV)…": "Экспорт постановочного отчёта (CSV)…",
