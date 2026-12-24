@@ -372,6 +372,54 @@ impl scriptcraft_ui_egui::FileHost for MockHost {
 }
 
 #[test]
+fn automatic_cast_in_desktop_and_browser() {
+    for browser in [false, true] {
+        let saved = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut app = ScriptApp::new(Session::sample());
+        app.dialogs = false;
+        if browser {
+            app.host = Some(Box::new(MockHost { saved: saved.clone(), pick: None }));
+        }
+        let mut h = harness(app);
+        h.state_mut().execute("ui.view.page", json!({})).unwrap();
+        h.state_mut().execute("template.apply", json!({"template":"tv-single-camera"})).unwrap();
+        h.state_mut().execute("ui.cast", json!({})).unwrap();
+        step(&mut h, 5);
+        h.get_by_label("Production draft").click();
+        step(&mut h, 4);
+        let layout = h.state_mut().session.layout();
+        assert!(layout.pages.iter().any(|p| p.number.is_none() && !p.title_page));
+        h.get_by_label("Show cast page").click();
+        step(&mut h, 5);
+        assert!(h.query_by_label("Production draft").is_none());
+        h.get_by_label("File").click();
+        step(&mut h, 3);
+        let word = h.get_by_label("Export Word (.docx)…");
+        if browser {
+            word.click();
+            step(&mut h, 3);
+            h.state_mut().execute("ui.exportPdf", json!({})).unwrap();
+            let files = saved.lock().unwrap();
+            assert_eq!(files.len(), 2);
+            for (name, bytes) in files.iter() {
+                let format = scriptcraft_engine::io::Format::of(std::path::Path::new(name)).unwrap();
+                let doc = scriptcraft_engine::io::parse(bytes, format).unwrap();
+                assert_eq!(doc.settings.cast.page(), scriptcraft_doc::cast::Front::Production);
+            }
+        } else {
+            // Supply the native save dialog's result and read the actual file back.
+            let path = std::env::temp_dir().join(format!("storycraft-cast-{}.docx", std::process::id()));
+            h.state_mut().execute("ui.exportDocx", json!({"path":path})).unwrap();
+            let bytes = std::fs::read(&path).unwrap();
+            std::fs::remove_file(path).unwrap();
+            let doc = scriptcraft_engine::io::parse(&bytes, scriptcraft_engine::io::Format::Docx).unwrap();
+            assert_eq!(doc.settings.cast.page(), scriptcraft_doc::cast::Front::Production);
+            assert_eq!(doc.paras.len(), h.state().session.script.paras.len());
+        }
+    }
+}
+
+#[test]
 fn browser_style_open_and_download() {
     let saved = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let mut app = ScriptApp::new(Session::sample());

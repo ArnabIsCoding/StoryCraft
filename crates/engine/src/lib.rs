@@ -166,6 +166,8 @@ pub mod p {
 mod tests;
 #[cfg(test)]
 mod tests_annot;
+#[cfg(test)]
+mod tests_cast;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests_collab;
 #[cfg(test)]

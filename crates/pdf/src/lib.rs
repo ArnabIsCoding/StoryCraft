@@ -52,7 +52,9 @@ impl Selection {
         if page.title_page {
             return self.title_page;
         }
-        let n = page.number.unwrap_or(0);
+        let Some(n) = page.number else {
+            return self.from.is_none() && self.to.is_none() && !self.revised_only;
+        };
         self.from.is_none_or(|f| n >= f) && self.to.is_none_or(|t| n <= t)
     }
 

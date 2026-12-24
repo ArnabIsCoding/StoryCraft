@@ -60,12 +60,15 @@ pub(crate) fn revisions(script: &Script, pages: &mut [Page], paper: Paper) -> Ve
 /// `i` (for the `{revision}` fields).
 pub(crate) fn headers(script: &Script, pages: &mut [Page], page_rev: &[Option<u8>], paper: Paper) {
     let setup = &script.settings.page;
-    let total = pages.iter().filter(|p| !p.title_page).count();
+    let total = pages.iter().filter(|p| p.number.is_some()).count();
     let t = &script.title;
     let page_w = paper.width_pt();
     let (left, right) = (inch(1.5), page_w - inch(1.0));
     let footer_y = paper.height_pt() - inch(0.5) - LINE_H;
     for (i, page) in pages.iter_mut().enumerate() {
+        if !page.title_page && page.number.is_none() {
+            continue;
+        }
         let first_script = !page.title_page && page.number == Some(1);
         // The printed label (12A when pages are locked), else the page's number.
         let label = if page.label.is_empty() { page.number.map(|n| n.to_string()).unwrap_or_default() } else { page.label.clone() };

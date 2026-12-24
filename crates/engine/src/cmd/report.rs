@@ -99,7 +99,7 @@ fn layout(s: &mut Session, v: &Value) -> CmdResult {
         .filter(|(i, _)| p::usize(v, "page").is_none_or(|n| n == i + 1))
         .map(|(_, pg)| {
             json!({
-                "number": pg.number, "titlePage": pg.title_page,
+                "number": pg.number, "titlePage": pg.title_page, "castPage": !pg.title_page && pg.number.is_none(),
                 "lines": pg.lines.iter().map(|ln| json!({
                     "kind": ln.kind, "element": ln.element.map(|e| e.id()), "x": ln.x, "y": ln.y,
                     "text": ln.display(), "para": ln.para,

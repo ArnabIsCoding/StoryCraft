@@ -27,11 +27,28 @@ In Script, Studio or Story, tap **Alt** to see the current scene’s emotion cho
 
 StoryCraft starts in **Dark mode**. Choose **Dark mode** or **Light mode** in the **View** menu. StoryCraft remembers the choice on this device.
 
-**Save Project** writes a `.storycraft` file. **File › Export** writes Fountain, FDX, PDF, or a Word document (`.docx`) with editable screenplay styles and dual dialogue. Preview exports the BoardCraft scene list or the FilmCraft timeline. Keep the exported `media/` folder beside the `.otio` file.
+**Save Project** writes a `.storycraft` file. On desktop and web, choose **File › Export Word (.docx)…** for an editable screenplay with styles and dual dialogue. The File menu also exports Fountain, FDX and PDF. Preview exports the BoardCraft scene list or the FilmCraft timeline. Keep the exported `media/` folder beside the `.otio` file.
 
 **File › Auto Save** is off by default on desktop. Turn it on to save applied changes to a named `.storycraft` project after two seconds of inactivity. StoryCraft remembers the setting. Use Ctrl+S (Cmd+S on macOS) for the first save or to save immediately. Crash recovery runs independently. Browser recovery stays in the current browser profile. Choose **Download project** to keep a file.
 
 Unfinished ideas, character profiles and script notes stay on this device. Choose **Draft pending** or **File › Local drafts** to resume, copy or discard an edit. Apply the edit in its form to include it in the project and exports. A character profile is shared across episodes. An idea belongs to one episode. If the original project or item cannot be identified, use **Copy text** to recover the edit.
+
+## Cast formatting
+
+Choose **File › New from Template** on desktop or in the browser. Switch between writing and production with **Production › Production Draft**. The choice is saved in the project.
+
+| Template | Writing draft | Production draft |
+|---|---|---|
+| Feature Film | Introductions in action | Same |
+| TV Drama / Single Camera | Introductions in action | Adds a cast page with actor credits |
+| TV Sitcom / Multi-Camera | A live list under each scene heading | Keeps the scene lists and adds a cast page |
+| Stage Play | Cast of Characters, setting and time | Same |
+
+**Document › Cast & Credits** controls the cast page, scene lists and fields to print. In **Characters**, select a role to review its first mention, accept a capitalization or description suggestion, or enter public details. The same actor can play several roles. Set billing order to zero for appearance order. In a series, actors and public profiles are shared. Each episode includes its own speakers and silent roles. Use **Cast › + Add cast** in the navigator to assign a silent role to a scene.
+
+Cast pages follow the title page and are excluded from screenplay numbering, page ranges and runtime. Scene lists occupy space in the script. They can cause a page break, but the estimate uses the script without those lines. PDF, print and Word include the selected formatting. Word controls its own text wrapping. Keep the `.storycraft` project to retain every setting and private note. PDF and Word import recover recognizable printed credits on a best-effort basis. Fountain contains the screenplay text only.
+
+Existing projects keep their pagination. Choose **Use template defaults** in Cast & Credits, or pick a script type there to enable cast formatting without resetting margins.
 
 ## Browser build
 

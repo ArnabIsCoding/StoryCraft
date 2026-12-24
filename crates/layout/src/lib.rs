@@ -29,9 +29,12 @@
 use scriptcraft_doc::{Element, Paper, Pos, Script, Span, character_name};
 use scriptcraft_geom::{BASELINE, CHAR_W, LINE_H, TOP, chars_between, inch};
 
+mod cast;
 mod decorate;
+pub use cast::{cast_pages, episode_cast_pages};
 pub use decorate::{body_rows, slots};
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 pub use scriptcraft_doc::Align;
 
@@ -89,6 +92,8 @@ pub enum LineKind {
     SceneNumber,
     /// A title-page line.
     Title,
+    /// Generated credits or scene participants, never a source paragraph.
+    Cast,
 }
 
 /// One line on a page.
@@ -182,6 +187,9 @@ pub struct Layout {
     pub paper: Paper,
     /// For each page, the highest revision set with marks on it (`None`: unrevised).
     pub page_rev: Vec<Option<u8>>,
+    /// Timing uses the same wrapped units paginated without scene rosters.
+    #[serde(skip)]
+    runtime_without_cast: Option<usize>,
 }
 
 impl Layout {
@@ -200,13 +208,17 @@ impl Layout {
 
     /// Pages of script (not counting the title page).
     pub fn script_pages(&self) -> usize {
-        self.pages.iter().filter(|p| !p.title_page).count()
+        self.pages.iter().filter(|p| p.number.is_some()).count()
     }
 
     /// About one minute per screenplay page, prorating the last page through its lowest written row.
     pub fn estimated_runtime_seconds(&self) -> usize {
-        let height = body_rows(self.paper) as f32 * LINE_H;
-        for page in self.pages.iter().rev() {
+        self.runtime_without_cast.unwrap_or_else(|| Self::timing(&self.pages, self.paper))
+    }
+
+    fn timing(pages: &[Page], paper: Paper) -> usize {
+        let height = body_rows(paper) as f32 * LINE_H;
+        for page in pages.iter().rev() {
             let Some(number) = page.number else { continue };
             let bottom = page
                 .lines
@@ -852,10 +864,13 @@ pub fn layout_with(script: &Script, mode: Mode) -> Layout {
     layout_with_breaks(script, mode, &std::collections::BTreeSet::new())
 }
 
-/// Additional page boundaries in a compiled season, without altering any episode.
-pub fn layout_with_breaks(script: &Script, mode: Mode, breaks: &std::collections::BTreeSet<usize>) -> Layout {
-    let us = units(script);
-    let speed = mode == Mode::Speed;
+fn paginate(
+    script: &Script,
+    us: &[Unit],
+    speed: bool,
+    breaks: &std::collections::BTreeSet<usize>,
+    scene_lists: &BTreeMap<usize, String>,
+) -> Vec<Page> {
     // Speed view: effectively unlimited rows, so nothing ever breaks.
     let paper = script.settings.page.paper;
     let rows = if speed { usize::MAX / 4 } else { body_rows(paper) };
@@ -885,7 +900,20 @@ pub fn layout_with_breaks(script: &Script, mode: Mode, breaks: &std::collections
                 } else {
                     0
                 };
-                b.single(it, keep);
+                if let Some(text) = scene_lists.get(&it.para) {
+                    let lines = wrap(text, width_in(script, Element::SceneHeading));
+                    b.single(it, keep + lines.len());
+                    for (start, end) in lines {
+                        if b.row >= b.rows {
+                            b.new_page();
+                        }
+                        let left = inch(spec_in(script, Element::SceneHeading).left);
+                        b.cur.push(deco(LineKind::Cast, left, b.y(), text.get(start..end).unwrap_or("")));
+                        b.row += 1;
+                    }
+                } else {
+                    b.single(it, keep);
+                }
             }
             Unit::Dialogue(v) => b.dialogue(v),
             Unit::Dual(x, y) => b.dual(x, y),
@@ -901,8 +929,52 @@ pub fn layout_with_breaks(script: &Script, mode: Mode, breaks: &std::collections
         p.number = Some(i + 1);
         p.label = label;
     }
-    if !speed && let Some(tp) = title_page(script) {
-        pages.insert(0, tp);
+    pages
+}
+
+/// Additional page boundaries in a compiled season, without altering any episode.
+pub fn layout_with_breaks(script: &Script, mode: Mode, breaks: &std::collections::BTreeSet<usize>) -> Layout {
+    let mut lists = BTreeMap::new();
+    if script.settings.cast.scene_lists() {
+        for (i, p) in script.paras.iter().enumerate() {
+            if p.element == Element::SceneHeading
+                && let Some(cast) = script.scene_cast_line(i)
+            {
+                lists.insert(i, cast);
+            }
+        }
+    }
+    layout_with_cast(script, mode, breaks, &lists, BTreeMap::new())
+}
+
+/// Season exports may mix different cast formats and episode-specific rosters.
+pub fn layout_with_cast(
+    script: &Script,
+    mode: Mode,
+    breaks: &std::collections::BTreeSet<usize>,
+    lists: &BTreeMap<usize, String>,
+    mut fronts: BTreeMap<usize, Vec<Page>>,
+) -> Layout {
+    let us = units(script);
+    let speed = mode == Mode::Speed;
+    let paper = script.settings.page.paper;
+    let runtime_without_cast = (!lists.is_empty() && !speed).then(|| Layout::timing(&paginate(script, &us, false, breaks, &BTreeMap::new()), paper));
+    let mut pages = paginate(script, &us, speed, breaks, lists);
+    if !fronts.is_empty() {
+        let mut combined = Vec::new();
+        for p in pages {
+            if let Some(key) = p.lines.iter().find_map(|l| l.para)
+                && let Some(credits) = fronts.remove(&key)
+            {
+                combined.extend(credits);
+            }
+            combined.push(p);
+        }
+        pages = combined;
+    }
+    if !speed {
+        let front = title_page(script).into_iter().chain(cast_pages(script));
+        pages.splice(0..0, front);
     }
     let page_rev = decorate::revisions(script, &mut pages, paper);
     if !speed {
@@ -926,7 +998,7 @@ pub fn layout_with_breaks(script: &Script, mode: Mode, breaks: &std::collections
         }
         last = *s;
     }
-    Layout { pages, para_page, paper, page_rev }
+    Layout { pages, para_page, paper, page_rev, runtime_without_cast }
 }
 
 /// Which paragraphs start a unit that can begin a locked page (the first paragraph of a scene

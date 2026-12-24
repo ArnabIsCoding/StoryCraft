@@ -3,6 +3,7 @@
 pub mod alternates;
 pub mod boards;
 pub mod caret;
+pub mod cast;
 pub mod collab;
 pub mod compare;
 pub mod edit;
@@ -38,6 +39,7 @@ pub fn registry() -> Registry {
     let mut v = Vec::new();
     v.extend(text::specs());
     v.extend(caret::specs());
+    v.extend(cast::specs());
     v.extend(edit::specs());
     v.extend(element::specs());
     v.extend(format::specs());

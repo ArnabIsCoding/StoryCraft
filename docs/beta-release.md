@@ -1,8 +1,10 @@
 # StoryCraft beta release
 
-StoryCraft is a local-first screenwriting studio. The beta’s main workflow takes a writer from a visual idea board to a linked screenplay, scene plan and storyboard. Export the screenplay as Fountain, FDX or PDF, and send a timed storyboard to FilmCraft.
+StoryCraft is a local-first screenwriting studio. The beta’s main workflow takes a writer from a visual idea board to a linked screenplay, scene plan and storyboard. Export the screenplay as Fountain, FDX, PDF or Word (.docx), and send a timed storyboard to FilmCraft.
 
 ## Release build
+
+Add release notes under `docs/releases/<tag>.md` before tagging. The Release workflow attaches the matching notes to the GitHub release. A tag such as `v0.5.1-beta.3` publishes a prerelease.
 
 Use the existing CI, Release and Pages workflows from the independent StoryCraft repository declared in the Cargo workspace metadata. Keep the ScriptCraft attribution and license files and the WordNet license in each package. The Release workflow assembles the Windows ZIP, universal macOS application, Linux archives and web ZIP. Pages builds the same browser app for a static site. Enable GitHub Pages with GitHub Actions as the source before running that workflow.
 

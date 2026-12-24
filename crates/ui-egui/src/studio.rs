@@ -138,6 +138,10 @@ pub(crate) fn character_dialog(app: &mut ScriptApp, ctx: &egui::Context) {
         match app.execute("story.character", json!({"character":{"name":form.name},"scene":form.scene})) {
             Ok(result) => {
                 app.studio.character = value(&result, "id").into();
+                if app.cast.open {
+                    app.cast.name = character_key(&form.name);
+                    app.cast.credits = true;
+                }
                 app.forms.remove(&slot);
                 app.set_status(format!("Added {}", form.name.trim()));
                 return;
@@ -1179,6 +1183,10 @@ fn characters(app: &mut ScriptApp, ui: &mut Ui, state: &mut Studio) {
             _ => character.clone(),
         };
         updated.references.clone_from(&character.references);
+        updated.credit.clone_from(&character.credit);
+        if ui.button("Cast & Credits…").clicked() {
+            app.run("ui.cast", json!({"name":character.name}));
+        }
         let mut changed = false;
         for (label, text) in [
             ("Name", &mut updated.name),

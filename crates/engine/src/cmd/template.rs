@@ -64,7 +64,7 @@ fn apply(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn current(s: &mut Session, _: &Value) -> CmdResult {
-    Ok(match Template::detect(&s.script.settings) {
+    Ok(match s.script.settings.cast.script_type.or_else(|| Template::detect(&s.script.settings)) {
         Some(t) => json_of(t),
         None => json!({"id": null, "name": "Custom"}),
     })

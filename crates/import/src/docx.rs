@@ -392,11 +392,21 @@ pub fn import(bytes: &[u8]) -> Result<Imported, String> {
     let (list, defaults) = z.read_named("word/styles.xml").map(|s| read_styles(&String::from_utf8_lossy(&s))).unwrap_or_default();
     let styles = Styles { list, defaults };
     let (mut paras, margin, page_w) = read_document(&String::from_utf8_lossy(&doc), &styles);
+    let mut front = Vec::new();
+    paras.retain(|p| {
+        if p.style.as_deref() == Some("StoryCraftCastPage") {
+            front.push(p.text.text());
+            return false;
+        }
+        true
+    });
+    let mut lists = Vec::new();
     for p in &mut paras {
         take_lead(p);
     }
     let mut notes = Vec::new();
     let mut script = Script::new();
+    crate::cast::read(&mut script, front);
 
     // Title page: everything before the first page break, if it holds no scene heading.
     let brk = paras
@@ -474,6 +484,10 @@ pub fn import(bytes: &[u8]) -> Result<Imported, String> {
             }
             let (x, x_end, align) = place(p);
             let text = p.text.text();
+            if p.style.as_deref() == Some("StoryCraftSceneCast") && b.last_element() == Some(Element::SceneHeading) {
+                lists.push((b.paras.len().saturating_sub(1), text));
+                continue;
+            }
             let e = styles.element(p.style.as_deref()).filter(|_| by_style).unwrap_or_else(|| match align.as_str() {
                 "right" | "end" => Element::Transition,
                 "center" if x <= base + 0.3 => Element::General,
@@ -518,6 +532,7 @@ pub fn import(bytes: &[u8]) -> Result<Imported, String> {
     if !paras.is_empty() {
         script.paras = paras;
     }
+    script.restore_scene_cast(lists);
     Ok(Imported { script, notes })
 }
 

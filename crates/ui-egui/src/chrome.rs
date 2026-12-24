@@ -355,6 +355,7 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
             });
             ui.menu_button(lang.text("Document"), |ui| {
                 item(app, ui, "Title Page…", "ui.titlePage", "");
+                item(app, ui, "Cast & Credits…", "ui.cast", "");
                 item(app, ui, "Page Setup…", "ui.pageSetup", "");
                 ui.menu_button("Watermark", |ui| {
                     let mut text = app.session.script.settings.watermark.clone();
@@ -407,6 +408,10 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
 /// Production: locked pages, locked scene numbers, omitted scenes.
 fn production_menu(app: &mut ScriptApp, ui: &mut Ui) {
     let st = app.session.script.settings.clone();
+    let production = st.cast.purpose == scriptcraft_doc::cast::Purpose::Production;
+    check(app, ui, "Production Draft", production, "cast.set", json!({"purpose": if production {"writing"} else {"production"}}));
+    item(app, ui, "Cast & Credits…", "ui.cast", "");
+    ui.separator();
     check(app, ui, "Lock Pages", st.pages_locked, if st.pages_locked { "page.unlock" } else { "page.lock" }, json!({}));
     item(app, ui, "Re-lock Pages", "page.relock", "");
     ui.separator();
@@ -887,6 +892,9 @@ pub fn navigator(app: &mut ScriptApp, ui: &mut Ui) {
                         ui.separator();
                     }
                     ui.heading("Project cast");
+                    if ui.button("Cast & Credits…").clicked() {
+                        app.run("ui.cast", json!({}));
+                    }
                     if ui.button("+ New character").clicked() {
                         crate::studio::new_character(app, None);
                     }

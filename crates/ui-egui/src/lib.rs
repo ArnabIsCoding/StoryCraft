@@ -12,6 +12,7 @@ pub mod beatboard;
 pub mod bookmarks;
 mod canvas;
 pub mod cards;
+mod cast;
 mod chrome;
 pub mod collab_ui;
 pub mod control;
@@ -148,6 +149,8 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.toggleSpelling", "Check Spelling as You Type", "Tools", ""),
     ("ui.toggleEnterPicker", "Element List on Enter in an Empty Paragraph", "Format", ""),
     ("ui.titlePage", "Title Page…", "Document", ""),
+    ("ui.cast", "Cast & Credits…", "Document", ""),
+    ("ui.castPreview", "Show cast page", "Document", ""),
     ("ui.pageSetup", "Page Setup…", "Document", ""),
     ("ui.revisions", "Revisions…", "Document", ""),
     ("ui.elementSettings", "Element Settings…", "Format", ""),
@@ -191,6 +194,7 @@ pub struct ScriptApp {
     forms: form_drafts::Local,
     studio: studio::Studio,
     character_form: Option<studio::CharacterForm>,
+    cast: cast::Panel,
     series: series::State,
     writing: workspace::Writing,
     pub session: Session,
@@ -323,6 +327,7 @@ impl ScriptApp {
             view,
             studio: studio::Studio::default(),
             character_form: None,
+            cast: Default::default(),
             series: Default::default(),
             writing: Default::default(),
             dark: true,
@@ -681,6 +686,7 @@ impl ScriptApp {
                 if replaced || switched || id == "series.open" {
                     self.studio = Default::default();
                     self.character_form = None;
+                    self.cast = Default::default();
                     self.board = Default::default();
                     self.board_import = None;
                     self.writing = Default::default();
@@ -745,7 +751,8 @@ impl ScriptApp {
 
     fn ui_command(&mut self, id: &str, p: &Value) -> Result<Value, CmdError> {
         let path = p.get("path").and_then(Value::as_str).map(str::to_string);
-        if matches!(id, "ui.pageSetup" | "ui.elementSettings" | "ui.titlePage" | "ui.revisions" | "ui.print") {
+        if matches!(id, "ui.pageSetup" | "ui.elementSettings" | "ui.titlePage" | "ui.revisions" | "ui.print" | "ui.cast") {
+            self.cast.open &= id == "ui.cast";
             self.title_dialog &= id == "ui.titlePage";
             self.element_dialog &= id == "ui.elementSettings";
             self.production.page_setup &= id == "ui.pageSetup";
@@ -915,6 +922,23 @@ impl ScriptApp {
                 self.find = Some(f);
             }
             "ui.titlePage" => self.title_dialog = !self.title_dialog,
+            "ui.castPreview" => {
+                if self.session.layout().pages.iter().any(|p| p.number.is_none() && !p.title_page) {
+                    self.ui_command("ui.view.page", &json!({}))?;
+                    self.cast.open = false;
+                    self.cast.preview = true;
+                } else {
+                    self.set_status("Choose a cast page and add at least one role to see it here.");
+                }
+            }
+            "ui.cast" => {
+                self.cast.open = !self.cast.open;
+                if let Some(name) = p.get("name").and_then(Value::as_str) {
+                    self.cast.name = scriptcraft_doc::voices::character_key(name);
+                    self.cast.credits = true;
+                    self.cast.open = true;
+                }
+            }
             "ui.elementSettings" => self.element_dialog = !self.element_dialog,
             "ui.pageSetup" => self.production.page_setup = !self.production.page_setup,
             "ui.revisions" => self.production.revisions = !self.production.revisions,
@@ -1327,6 +1351,7 @@ impl ScriptApp {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(desk)).show(ui, |ui| split::central(self, ui));
         self.dialog_buttons.clear();
         chrome::dialogs(self, &ctx);
+        cast::dialog(self, &ctx);
         annotations::dialogs(self, &ctx);
         studio::character_dialog(self, &ctx);
         beatboard::dialog(self, &ctx);

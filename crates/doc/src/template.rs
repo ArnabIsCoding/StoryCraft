@@ -20,7 +20,8 @@
 use crate::{Align, Element, ElementFormat, Flag, Para, Pos, Script, Settings, StructureKind, StructurePoint};
 
 /// A script template.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Template {
     Feature,
     TvSingleCamera,
@@ -54,10 +55,12 @@ impl Template {
 
     pub fn description(self) -> &'static str {
         match self {
-            Template::Feature => "Standard screenplay format.",
-            Template::TvSingleCamera => "Screenplay format with a teaser and acts, each starting on a new page.",
-            Template::TvMultiCamera => "Double-spaced dialogue, action in capitals, every scene on a new page, scenes lettered A, B, C.",
-            Template::StagePlay => "Centred character names, dialogue across the page, indented stage directions, acts on new pages.",
+            Template::Feature => "Standard screenplay with character introductions in action.",
+            Template::TvSingleCamera => "Teaser and acts on new pages. Production drafts include an episode cast page.",
+            Template::TvMultiCamera => {
+                "Double-spaced dialogue, capitalized action, lettered scenes on new pages and automatic scene cast lists. Production drafts add actor credits."
+            }
+            Template::StagePlay => "Cast of Characters, centred cues, full-width dialogue, indented directions and acts on new pages.",
         }
     }
 
@@ -96,6 +99,7 @@ impl Template {
     /// Put this template's element settings, page setup and numbering into `st` (other script
     /// settings are kept).
     pub fn apply(self, st: &mut Settings) {
+        st.cast.script_type = Some(self);
         let d = Settings::default();
         st.elements = d.elements;
         st.page = d.page.clone();

@@ -8,6 +8,7 @@
 
 mod annot;
 mod beats;
+pub mod cast;
 mod element;
 mod format;
 pub mod page_setup;
@@ -373,6 +374,8 @@ impl TitlePage {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    #[serde(skip_serializing_if = "cast::CastSettings::is_default")]
+    pub cast: cast::CastSettings,
     /// Print scene numbers in both margins.
     pub show_scene_numbers: bool,
     /// (MORE) / (CONT'D) when dialogue breaks across pages.
@@ -412,6 +415,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            cast: Default::default(),
             show_scene_numbers: false,
             more_contd: true,
             auto_contd: true,

@@ -6,6 +6,20 @@ use serde_json::json;
 
 use crate::Session;
 
+#[test]
+fn known_name_in_action_requires_explicit_acceptance() {
+    let mut s = Session::new(Script::new());
+    s.run("story.character", &json!({"character":{"name":"Mira Sen"}})).unwrap();
+    keys(&mut s, &["INT. OFFICE - DAY", "⏎", "Here comes Mi"]);
+    assert_eq!(s.run("smarttype.suggest", &json!({})).unwrap()["items"], json!(["MIRA SEN"]));
+    assert_eq!(s.script.paras[1].text, "Here comes Mi");
+    s.run("smarttype.accept", &json!({})).unwrap();
+    assert_eq!(s.script.paras[1].text, "Here comes MIRA SEN");
+    assert_eq!(s.element(), Element::Action);
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.script.paras[1].text, "Here comes Mi");
+}
+
 /// Type a sequence: `⏎` Enter, `⇥` Tab, `⇤` Shift+Tab, `⌫` Backspace; anything else is text.
 fn keys(s: &mut Session, seq: &[&str]) {
     for k in seq {

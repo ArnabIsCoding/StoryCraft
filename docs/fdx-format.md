@@ -5,6 +5,8 @@ structure of files Final Draft saved. No Final Draft template, sample script or 
 repository, and the test fixtures (`crates/fdx/src/*tests.rs`) are files we wrote ourselves in the
 observed structure.
 
+When scene lists are enabled, a scene heading can be followed by a `Paragraph` of type `Cast List` with parenthesized, comma-separated names. StoryCraft reads that list as scene membership, retaining non-speaking roles and deriving speakers from cues. The exact presentation in other editors is unverified. The `Cast` element used for read-aloud voices is independent. Save a StoryCraft project to preserve production credits, stage details and draft options.
+
 For each feature this page lists what ScriptCraft writes and how sure we are that it is Final
 Draft's own form.
 

@@ -155,6 +155,8 @@ pub enum FactEvent {
 #[serde(default)]
 pub struct Character {
     pub name: String,
+    #[serde(skip_serializing_if = "crate::cast::Credit::is_default")]
+    pub credit: crate::cast::Credit,
     pub motivation: String,
     pub secret: String,
     pub belief: String,

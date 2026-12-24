@@ -84,13 +84,18 @@ fn add_season(s: &mut Session, v: &Value) -> CmdResult {
 }
 fn add_episode(s: &mut Session, v: &Value) -> CmdResult {
     let n = number(v)?;
+    let mut doc = Script::new();
+    doc.settings.cast = s.script.settings.cast.clone();
+    doc.settings.cast.members.clear();
+    doc.settings.elements = s.script.settings.elements;
+    doc.settings.scene_letters = s.script.settings.scene_letters;
+    doc.settings.page = s.script.settings.page.clone();
     let book = series(s)?;
     if book.episodes().count() >= 500 {
         return Err(bad("Episode limit reached"));
     }
     let season = book.seasons.get_mut(n).ok_or_else(|| bad("Unknown season"))?;
     let code = format!("S{:02}E{:02}", n + 1, season.episodes.len() + 1);
-    let mut doc = Script::new();
     doc.reconcile_story();
     let title = text(v, "title", 160)?;
     let synopsis = if v.get("synopsis").is_some() { text(v, "synopsis", 4096)? } else { String::new() };
@@ -194,12 +199,19 @@ pub fn compile(script: &Script, v: &Value) -> Result<(Script, scriptcraft_layout
     }
     let mut paras = vec![];
     let mut breaks = BTreeSet::new();
+    let mut lists = std::collections::BTreeMap::new();
+    let mut fronts = std::collections::BTreeMap::<usize, Vec<_>>::new();
     let mut num = 0usize;
     for e in &season.episodes {
         if !selected.is_empty() && !selected.contains(e.code.as_str()) {
             continue;
         }
         let doc = script.episode(&e.code).ok_or_else(|| bad("Missing episode"))?;
+        let credits = scriptcraft_layout::episode_cast_pages(doc, script, scriptcraft_doc::Paper::default(), Some(&e.code));
+        if !credits.is_empty() {
+            let before = if v["newPage"] == false { 0 } else { paras.len() };
+            fronts.entry(before).or_default().extend(credits);
+        }
         if v["restart"] != false {
             num = 0
         }
@@ -207,7 +219,7 @@ pub fn compile(script: &Script, v: &Value) -> Result<(Script, scriptcraft_layout
             breaks.insert(paras.len());
         }
         paras.push(Para::new(Element::General, format!("{}    /    {}", e.code, e.title)));
-        for p in &doc.paras {
+        for (index, p) in doc.paras.iter().enumerate() {
             if v["acts"] != false {
                 for point in p.structure.iter().filter(|x| x.kind == StructureKind::Act) {
                     paras.push(Para::new(Element::General, &point.title));
@@ -219,6 +231,9 @@ pub fn compile(script: &Script, v: &Value) -> Result<(Script, scriptcraft_layout
             let mut para = p.clone();
             para.page_lock.clear();
             if para.element == Element::SceneHeading {
+                if let Some(line) = doc.episode_cast_line(index, script) {
+                    lists.insert(paras.len(), line);
+                }
                 num += 1;
                 para.scene_number = Some(num.to_string());
             }
@@ -231,7 +246,7 @@ pub fn compile(script: &Script, v: &Value) -> Result<(Script, scriptcraft_layout
     let mut document = Script::from_paras(paras)?;
     document.settings.show_scene_numbers = true;
     document.settings.title_page = false;
-    let layout = scriptcraft_layout::layout_with_breaks(&document, scriptcraft_layout::Mode::Pages, &breaks);
+    let layout = scriptcraft_layout::layout_with_cast(&document, scriptcraft_layout::Mode::Pages, &breaks, &lists, fronts);
     Ok((document, layout))
 }
 fn pdf(s: &mut Session, v: &Value) -> CmdResult {

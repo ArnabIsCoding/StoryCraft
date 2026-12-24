@@ -142,6 +142,13 @@ pub const FEATURES: &[Feature] = &[
         &["template.new", "template.apply", "template.list", "template.current"],
         "feature, TV single-camera (teaser + acts), multi-camera (double-spaced dialogue, capitals, scene letters, a page per scene), stage play; ScriptCraft's own",
     ),
+    f(
+        "Writing",
+        "Cast lists and character introductions",
+        Done,
+        &["cast.list", "cast.set", "cast.credit", "cast.capitalize", "ui.cast", "ui.castPreview"],
+        "Template and draft defaults, production and stage cast pages, live scene lists and optional introduction assistance.",
+    ),
     // Pagination
     f("Pagination", "Industry pagination (Letter, Courier 12, 6 lines/inch, 54 lines)", Done, &["document.layout"], ""),
     f("Pagination", "(MORE) / (CONT'D) across dialogue page breaks", Done, &["settings.set"], ""),

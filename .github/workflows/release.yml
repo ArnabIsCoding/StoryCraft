@@ -223,7 +223,12 @@ jobs:
     name: Publish Release
     needs: [build-windows, build-macos, build-linux, build-web]
     runs-on: ubuntu-latest
+    env:
+      RELEASE_NOTES: docs/releases/${{ inputs.tag || github.ref_name }}.md
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -242,6 +247,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
+          name: StoryCraft ${{ inputs.tag || github.ref_name }}
+          body_path: ${{ hashFiles(env.RELEASE_NOTES) && env.RELEASE_NOTES || '' }}
           files: dist/*
           draft: false
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}

@@ -49,8 +49,23 @@ pub fn suggest(script: &Script, pos: Pos) -> Option<Suggest> {
                 (i, filter(EXTENSIONS.iter().map(|s| s.to_string()), text.get(i..)?))
             } else {
                 let names = others().filter(|q| q.element == Element::Character).map(|q| character_name(&q.text)).filter(|n| !n.is_empty());
-                (0, filter(names, text))
+                let profiles = script.story.characters.values().map(|c| scriptcraft_doc::voices::character_key(&c.name));
+                (0, filter(names.chain(profiles), text))
             }
+        }
+        Element::Action if script.settings.cast.introductions() => {
+            let from = text
+                .rfind(|c: char| !c.is_alphabetic() && c != '-' && c != '’' && c != '\'')
+                .map_or(0, |i| i + text.get(i..).and_then(|t| t.chars().next()).map_or(0, char::len_utf8));
+            let typed = text.get(from..)?;
+            if typed.chars().count() < 2 || !typed.starts_with(char::is_uppercase) {
+                return None;
+            }
+            let names = others()
+                .filter(|q| q.element == Element::Character)
+                .map(|q| character_name(&q.text))
+                .chain(script.story.characters.values().map(|c| scriptcraft_doc::voices::character_key(&c.name)));
+            (from, filter(names, &typed.to_uppercase()))
         }
         Element::SceneHeading => {
             let (prefix, _, _) = heading_parts(text);

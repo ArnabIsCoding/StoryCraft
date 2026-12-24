@@ -428,6 +428,9 @@ fn character(s: &mut Session, v: &Value) -> CmdResult {
         scene_span(&s.script, scene)?;
     }
     let mut value: Character = field(v, "character")?;
+    if !value.credit.valid() {
+        return Err(CmdError::Params("Cast details contain a control character or exceed the field limit".into()));
+    }
     value.name = scriptcraft_doc::sanitize(&value.name).trim().to_string();
     let name = character_key(&value.name);
     if name.is_empty()
@@ -439,6 +442,9 @@ fn character(s: &mut Session, v: &Value) -> CmdResult {
     }
     let id = if let Some(id) = p::str(v, "id") {
         let old = s.script.story.characters.get(id).ok_or_else(|| CmdError::Params("No such character".into()))?;
+        if v["character"].get("credit").is_none() {
+            value.credit.clone_from(&old.credit);
+        }
         let old_name = character_key(&old.name);
         if old_name != name {
             rename_cues(&mut s.script, &old_name, &name)?;
@@ -456,6 +462,9 @@ fn character(s: &mut Session, v: &Value) -> CmdResult {
         story::new_id().map_err(CmdError::Failed)?
     };
     s.script.story.characters.insert(id.clone(), value);
+    if scene.is_none() && p::str(v, "id").is_none() && v["automatic"] != true {
+        s.script.settings.cast.members.insert(id.clone(), true);
+    }
     if let Some(scene) = scene {
         s.script.story.scenes.entry(scene.into()).or_default().silent.insert(id.clone());
     }
@@ -484,7 +493,7 @@ fn cue_bounds(text: &str) -> (usize, usize) {
     (head.len() - head.trim_start().len(), head.trim_end_matches('^').trim_end().len())
 }
 
-fn replace_text(script: &mut Script, paragraph: usize, from: usize, to: usize, text: &str) -> Result<(), CmdError> {
+pub(super) fn replace_text(script: &mut Script, paragraph: usize, from: usize, to: usize, text: &str) -> Result<(), CmdError> {
     let para = script.para(paragraph).ok_or_else(|| CmdError::Params("Paragraph is missing".into()))?;
     if para.text.get(from..to).is_none() || para.text.len() - (to - from) + text.len() > scriptcraft_doc::MAX_PARA_BYTES {
         return Err(CmdError::Params("Invalid replacement range or text length".into()));

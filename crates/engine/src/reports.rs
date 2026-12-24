@@ -99,16 +99,7 @@ pub fn characters(s: &Script, l: &Layout) -> Vec<CharacterReport> {
 
 /// Character cues in the scene, in screenplay order.
 pub fn speaking_cast(s: &Script, scene: &Scene) -> Vec<String> {
-    let mut cast = Vec::new();
-    for p in s.paras.get(scene.para..scene.end).unwrap_or_default() {
-        if p.element == Element::Character {
-            let name = character_name(&p.text);
-            if !name.is_empty() && !cast.contains(&name) {
-                cast.push(name);
-            }
-        }
-    }
-    cast
+    s.cast_between(scene.para, scene.end, None)
 }
 
 /// Includes explicitly assigned non-speaking characters as well as dialogue cues.

@@ -78,7 +78,8 @@ Suggestions appear under the caret while the caret is at the end of a non-empty 
 
 | Element | Offers |
 |---|---|
-| Character | names already used in the script; after ` (`: `(V.O.)`, `(O.S.)`, `(O.C.)`, `(CONT'D)` |
+| Character | names from the script and project profiles. After ` (` it offers `(V.O.)`, `(O.S.)`, `(O.C.)`, `(CONT'D)` |
+| Action in a feature or single-camera script | Known character names after two letters starting with a capital. Accepting a suggestion inserts the name and stays in Action. Escape leaves the text unchanged. |
 | Scene Heading | `INT. `, `EXT. `, `INT./EXT. `, `EST. `, `I/E. `; then locations already used; after ` - `: times of day (DAY, NIGHT, CONTINUOUS, …) and times already used |
 | Transition | CUT TO:, DISSOLVE TO:, SMASH CUT TO:, MATCH CUT TO:, … |
 

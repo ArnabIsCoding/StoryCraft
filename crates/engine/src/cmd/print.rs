@@ -63,8 +63,8 @@ fn with_labels_resolved(v: &Value, l: &scriptcraft_layout::Layout) -> Result<Val
     for k in ["from", "to"] {
         if let Some(label) = v.get(k).and_then(Value::as_str).map(|t| t.trim().trim_end_matches('.').to_string()) {
             let n = match label.parse::<usize>() {
-                Ok(n) if !l.pages.iter().any(|pg| !pg.title_page && pg.label.eq_ignore_ascii_case(&label)) => Some(n),
-                _ => l.pages.iter().find(|pg| !pg.title_page && pg.label.eq_ignore_ascii_case(&label)).and_then(|pg| pg.number),
+                Ok(n) if !l.pages.iter().any(|pg| pg.number.is_some() && pg.label.eq_ignore_ascii_case(&label)) => Some(n),
+                _ => l.pages.iter().find(|pg| pg.number.is_some() && pg.label.eq_ignore_ascii_case(&label)).and_then(|pg| pg.number),
             };
             let n = n.ok_or_else(|| CmdError::Params(format!("no page {label}")))?;
             if let Some(o) = v.as_object_mut() {
@@ -83,6 +83,8 @@ fn labels(l: &scriptcraft_layout::Layout, which: &[usize]) -> Vec<String> {
         .map(|p| {
             if p.title_page {
                 "title".to_string()
+            } else if p.number.is_none() {
+                "cast".to_string()
             } else if p.label.is_empty() {
                 p.number.unwrap_or(0).to_string()
             } else {

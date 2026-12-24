@@ -18,7 +18,7 @@
 //!
 //! Text runs keep their `Style` (`Bold`, `Italic`, `Underline`, combined with `+`); other style
 //! values (`AllCaps`, `Strikeout`…) are ignored.
-//! Unknown paragraph types (`Cast List`, `New Act`, `Lyrics`…) import as General.
+//! Scene Cast List paragraphs become generated rosters. Other unknown types import as General.
 //!
 //! Scene headings' `SceneProperties` carry the index-card summary and colour (`Color`, written
 //! in Final Draft's 48-bit `#RRRRGGGGBBBB` form); card tags use a ScriptCraft-only
@@ -151,6 +151,7 @@ pub fn parse(src: &str) -> Result<Script, FdxError> {
     let mut stack: Vec<String> = Vec::new();
     let mut open: Vec<Open> = Vec::new();
     let mut paras: Vec<Para> = Vec::new();
+    let mut scene_cast = Vec::new();
     let mut title_read = title::Read::default();
     // Characters seen in the current DualDialogue (the second and later are `dual`).
     let mut dual_chars: Option<usize> = None;
@@ -281,7 +282,7 @@ pub fn parse(src: &str) -> Result<Script, FdxError> {
                             } else if o.kind == Kind::Beat {
                                 beat_read.line(&o.text);
                             } else if !outline_read.take(&o, paras.len()) {
-                                finish(o, &mut open, &mut paras, &mut title_read, &mut dual_chars);
+                                finish(o, &mut open, &mut paras, &mut title_read, &mut dual_chars, &mut scene_cast);
                             }
                         } else {
                             open.push(o);
@@ -484,7 +485,7 @@ pub fn parse(src: &str) -> Result<Script, FdxError> {
                             } else if o.kind == Kind::Beat {
                                 beat_read.line(&o.text);
                             } else if !outline_read.take(&o, paras.len()) {
-                                finish(o, &mut open, &mut paras, &mut title_read, &mut dual_chars);
+                                finish(o, &mut open, &mut paras, &mut title_read, &mut dual_chars, &mut scene_cast);
                             }
                         }
                     }
@@ -559,6 +560,7 @@ pub fn parse(src: &str) -> Result<Script, FdxError> {
     rev_read.apply(&mut s);
     beat_read.apply(&mut s);
     voices_read.apply(&mut s);
+    s.restore_scene_cast(scene_cast);
     s.normalize().map_err(|_| FdxError::TooLarge)?;
     s.title = title_read.apply();
     Ok(s)
@@ -650,7 +652,14 @@ fn style_attr(st: Style) -> String {
     if parts.is_empty() { String::new() } else { format!(" Style=\"{}\"", parts.join("+")) }
 }
 
-fn finish(o: Open, open: &mut [Open], paras: &mut Vec<Para>, title_read: &mut title::Read, dual_chars: &mut Option<usize>) {
+fn finish(
+    o: Open,
+    open: &mut [Open],
+    paras: &mut Vec<Para>,
+    title_read: &mut title::Read,
+    dual_chars: &mut Option<usize>,
+    lists: &mut Vec<(usize, String)>,
+) {
     match o.kind {
         Kind::Summary => {
             if let Some(parent) = open.iter_mut().rev().find(|p| p.kind == Kind::Body) {
@@ -677,6 +686,13 @@ fn finish(o: Open, open: &mut [Open], paras: &mut Vec<Para>, title_read: &mut ti
         }
         Kind::HeaderFooter(_) | Kind::Beat | Kind::Skip => {}
         Kind::Body => {
+            if o.ty.as_deref() == Some("Cast List")
+                && paras.last().is_some_and(|p| p.element == Element::SceneHeading)
+                && lists.last().is_none_or(|(index, _)| *index + 1 != paras.len())
+            {
+                lists.push((paras.len().saturating_sub(1), o.text));
+                return;
+            }
             if o.wrapper && o.text.trim().is_empty() {
                 return;
             }
@@ -874,6 +890,11 @@ pub fn write(s: &Script) -> String {
         }
         outline::write_points(&mut out, "    ", &p.structure);
         para_xml_with(&mut out, "    ", p, beats::links_attr(s, &p.beats));
+        if p.element == Element::SceneHeading
+            && let Some(line) = s.scene_cast_line(i)
+        {
+            out.push_str(&format!("    <Paragraph Type=\"Cast List\"><Text>{}</Text></Paragraph>\n", esc(&line)));
+        }
         i += 1;
     }
     outline::write_points(&mut out, "    ", &s.structure_tail);

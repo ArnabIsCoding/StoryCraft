@@ -469,6 +469,7 @@ pub fn show(app: &mut ScriptApp, ui: &mut Ui) {
     let padding = if app.studio.typewriter { ui.available_height().max(0.0) * 0.5 } else { 0.0 };
     let total_h = heights.iter().map(|h| h + GAP).sum::<f32>() + GAP + padding * 2.0;
     let scroll_to_caret = std::mem::take(&mut app.canvas.scroll_to_caret);
+    let show_cast = std::mem::take(&mut app.cast.preview);
     let center_scene = app.combined() && std::mem::take(&mut app.writing.center_scene);
     egui::ScrollArea::both().id_salt("pages").auto_shrink([false, false]).show(ui, |ui| {
         let avail = ui.available_width().max(pw + 2.0 * GAP);
@@ -484,6 +485,9 @@ pub fn show(app: &mut ScriptApp, ui: &mut Ui) {
             })
             .collect();
         let clip = ui.clip_rect();
+        if show_cast && let Some(rect) = layout.pages.iter().position(|p| p.number.is_none() && !p.title_page).and_then(|i| rects.get(i)) {
+            ui.scroll_to_rect(*rect, Some(egui::Align::Min));
+        }
         let bad = if app.studio.focus { Default::default() } else { misspellings(app) };
         for (i, pr) in rects.iter().enumerate() {
             if pr.intersects(clip) {
@@ -508,7 +512,7 @@ pub fn show(app: &mut ScriptApp, ui: &mut Ui) {
             if app.canvas.blink {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(120));
             }
-            if scroll_to_caret || center_scene {
+            if !show_cast && (scroll_to_caret || center_scene) {
                 // A jump off screen (scene, find, page) centres the caret; typing scrolls minimally.
                 let far = !clip.expand(40.0).contains_rect(cr);
                 ui.scroll_to_rect(cr.expand2(vec2(40.0, 60.0)), (center_scene || far || app.studio.typewriter).then_some(egui::Align::Center));

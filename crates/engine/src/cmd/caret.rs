@@ -154,7 +154,7 @@ fn goto_page(s: &mut Session, v: &Value) -> CmdResult {
         let label = label.trim().trim_end_matches('.');
         l.pages
             .iter()
-            .position(|pg| !pg.title_page && pg.label.eq_ignore_ascii_case(label))
+            .position(|pg| pg.number.is_some() && pg.label.eq_ignore_ascii_case(label))
             .ok_or_else(|| CmdError::Params(format!("no page {label}")))?
     } else {
         let page = p::req_usize(v, "page")?;

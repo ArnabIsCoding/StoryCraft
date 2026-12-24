@@ -14,6 +14,7 @@
 //! Every importer is panic-free on any input and caps what it reads.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod cast;
 mod celtx;
 mod docx;
 mod html;

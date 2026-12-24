@@ -226,13 +226,36 @@ fn assemble(mut pages: Vec<Page>, lh: f32) -> Imported {
     let mut script = Script::new();
     // The title page.
     let mut first_body = 0;
-    if pages.len() > 1 && pages.first().is_some_and(is_title_page) {
+    let cast_page = |p: &Page| {
+        p.lines.first().is_some_and(|l| (0.95..1.3).contains(&l.y) && l.x() > 2. && matches!(l.text().as_str(), "CAST" | "CAST OF CHARACTERS"))
+    };
+    if pages.len() > 1 && pages.first().is_some_and(|p| is_title_page(p) && !cast_page(p)) {
         if let Some(p) = pages.first() {
             script.title = shape::title_from(&title_blocks(p, lh));
             script.settings.title_page = true;
         }
         first_body = 1;
     }
+    let mut front = Vec::new();
+    while first_body + 1 < pages.len()
+        && let Some(p) = pages.get(first_body).filter(|p| cast_page(p))
+    {
+        for line in &p.lines {
+            let mut text = String::new();
+            for seg in &line.segs {
+                if !text.is_empty() {
+                    text.push_str("  ");
+                }
+                text.push_str(&seg.text.text());
+            }
+            if (line.x() - 3.5).abs() < 0.05 || (line.x() - 1.9).abs() < 0.05 {
+                text.insert_str(0, "    ");
+            }
+            front.push(text);
+        }
+        first_body += 1;
+    }
+    crate::cast::read(&mut script, front);
     // Page furniture.
     for p in pages.iter_mut().skip(first_body) {
         let (h, w) = (p.height, p.width);
@@ -326,6 +349,7 @@ fn assemble(mut pages: Vec<Page>, lh: f32) -> Imported {
     let mut skipped = 0usize;
 
     let mut prev_more = false;
+    let mut lists = Vec::new();
     for p in pages.iter().skip(first_body) {
         let mut first_on_page = true;
         let speech_continues = prev_more || !uses_more;
@@ -402,6 +426,13 @@ fn assemble(mut pages: Vec<Page>, lh: f32) -> Imported {
                 skipped += 1;
                 continue;
             }
+            if prev == Some(Element::SceneHeading) && gap <= 1.25 && (l.x() - base).abs() < 0.1 {
+                let text = t.text();
+                if text.starts_with('(') && text.ends_with(')') && shape::is_caps(&text) {
+                    lists.push((b.paras.len().saturating_sub(1), text));
+                    continue;
+                }
+            }
             // A long heading wraps onto action-margin lines.
             if e == Element::Action && prev == Some(Element::SceneHeading) && gap <= 1.25 {
                 e = Element::SceneHeading;
@@ -446,6 +477,7 @@ fn assemble(mut pages: Vec<Page>, lh: f32) -> Imported {
     } else {
         script.paras = paras;
     }
+    script.restore_scene_cast(lists);
     if script.paras.iter().any(|p| p.scene_number.is_some()) {
         script.settings.show_scene_numbers = true;
     }

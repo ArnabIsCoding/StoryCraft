@@ -26,7 +26,7 @@ pub(crate) fn new_menu(app: &mut ScriptApp, ui: &mut Ui) {
 
 /// Format › Apply Template (formatting only; the text is kept).
 pub(crate) fn apply_menu(app: &mut ScriptApp, ui: &mut Ui) {
-    let cur = Template::detect(&app.session.script.settings);
+    let cur = app.session.script.settings.cast.script_type.or_else(|| Template::detect(&app.session.script.settings));
     ui.menu_button("Template Formatting", |ui| {
         for t in Template::ALL {
             if ui.radio(cur == Some(t), t.name()).on_hover_text(t.description()).clicked() {

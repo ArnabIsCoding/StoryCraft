@@ -32,7 +32,7 @@ fn lock_pages(s: &mut Session, _: &Value) -> CmdResult {
     }
     let mut anchor: Option<usize> = None;
     let mut pages = 0usize;
-    for page in l.pages.iter().filter(|p| !p.title_page) {
+    for page in l.pages.iter().filter(|p| p.number.is_some()) {
         pages += 1;
         let labels = expand_page_label(&page.label);
         let first = page.lines.iter().find(|x| x.kind == scriptcraft_layout::LineKind::Body && x.para.is_some());
@@ -68,7 +68,7 @@ fn unlock_pages(s: &mut Session, _: &Value) -> CmdResult {
 
 fn list_pages(s: &mut Session, _: &Value) -> CmdResult {
     let l = s.layout();
-    let labels: Vec<&str> = l.pages.iter().filter(|p| !p.title_page).map(|p| p.label.as_str()).collect();
+    let labels: Vec<&str> = l.pages.iter().filter(|p| p.number.is_some()).map(|p| p.label.as_str()).collect();
     Ok(json!({"locked": s.script.settings.pages_locked, "pages": labels}))
 }
 

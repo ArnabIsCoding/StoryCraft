@@ -74,6 +74,9 @@ fn styles(script: &Script, page_width: i32) -> String {
         }
         xml.push_str("</w:style>");
     }
+    for style in ["StoryCraftCastPage", "StoryCraftSceneCast"] {
+        xml.push_str(&format!(r#"<w:style w:type="paragraph" w:styleId="{style}"><w:name w:val="{style}"/><w:basedOn w:val="Normal"/></w:style>"#));
+    }
     xml.push_str("</w:styles>");
     xml
 }
@@ -181,11 +184,37 @@ fn check_size(xml: &str) -> Result<(), String> {
     if xml.len() > MAX_XML { Err("Word document exceeds the export size limit".into()) } else { Ok(()) }
 }
 
+fn cast_pages(xml: &mut String, script: &Script) -> Result<(), String> {
+    use scriptcraft_geom::{LINE_H, TOP};
+    let pages = scriptcraft_layout::cast_pages(script);
+    for (i, page) in pages.iter().enumerate() {
+        let mut next = TOP;
+        for (j, line) in page.lines.iter().enumerate() {
+            let before = ((line.y - next) * 20.).round().max(0.) as i32;
+            let left = (line.x * 20.).round() as i32 - MARGIN;
+            xml.push_str(&format!(
+                r#"<w:p><w:pPr><w:pStyle w:val="StoryCraftCastPage"/><w:spacing w:before="{before}"/><w:ind w:left="{left}"/></w:pPr>"#
+            ));
+            run(xml, &line.text, Style::PLAIN);
+            if j + 1 == page.lines.len()
+                && (i + 1 < pages.len() || !script.paras.first().is_some_and(|p| script.settings.elements.get(p.element).new_page))
+            {
+                xml.push_str(r#"<w:r><w:br w:type="page"/></w:r>"#);
+            }
+            xml.push_str("</w:p>");
+            next = line.y + LINE_H;
+            check_size(xml)?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn encode(script: &Script) -> Result<Vec<u8>, String> {
     let paper = script.settings.page.paper;
     let (width, height) = ((paper.width_pt() * 20.0).round() as i32, (paper.height_pt() * 20.0).round() as i32);
     let mut xml = format!(r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="{W}"><w:body>"#);
     title_page(&mut xml, script)?;
+    cast_pages(&mut xml, script)?;
     let paras = &script.paras;
     let mut i = 0;
     while let Some(p) = paras.get(i) {
@@ -201,6 +230,18 @@ pub(crate) fn encode(script: &Script) -> Result<Vec<u8>, String> {
             }
         }
         paragraph(&mut xml, p, false, script.settings.show_scene_numbers);
+        if p.element == Element::SceneHeading
+            && let Some(names) = script.scene_cast_line(i)
+        {
+            let format = script.settings.elements.get(Element::SceneHeading).sanitized();
+            let left = twips(format.left) - MARGIN;
+            let right = width - MARGIN - twips(format.right);
+            xml.push_str(&format!(
+                r#"<w:p><w:pPr><w:pStyle w:val="StoryCraftSceneCast"/><w:keepNext/><w:ind w:left="{left}" w:right="{right}"/></w:pPr>"#
+            ));
+            run(&mut xml, &names, Style::PLAIN);
+            xml.push_str("</w:p>");
+        }
         i += 1;
         if p.element == Element::SceneHeading && p.omitted {
             while paras.get(i).is_some_and(|p| p.element != Element::SceneHeading) {
